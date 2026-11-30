@@ -163,4 +163,4 @@ secure-text-to-sql/
 
 ## License
 
-Copyright (c) 2026 [YOUR FULL NAME]. All rights reserved. See the `LICENSE` file. No use, copy or redistribution without written permission.
+Copyright (c) 2026 Lyna Mbarky. All rights reserved. See the `LICENSE` file. No use, copy or redistribution without written permission.
