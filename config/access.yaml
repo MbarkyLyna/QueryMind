@@ -1,0 +1,22 @@
+# Roles define which tables a user may query.
+# Users map an API key to a role.
+# Change the demo keys before any real use.
+
+roles:
+  admin:
+    tables: [customers, products, orders, order_items, employees]
+  sales:
+    tables: [customers, products, orders, order_items]
+  support:
+    tables: [customers, orders]
+
+users:
+  alice:
+    api_key: "demo-admin-key"
+    role: admin
+  bob:
+    api_key: "demo-sales-key"
+    role: sales
+  carol:
+    api_key: "demo-support-key"
+    role: support

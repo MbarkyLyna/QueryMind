@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secure Text-to-SQL Assistant</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  h1 { font-size: 1.4rem; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input, textarea { width: 100%; padding: .5rem; font-size: 1rem; box-sizing: border-box; }
+  button { margin-top: 1rem; padding: .6rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  pre { background: #f3f3f3; padding: .8rem; overflow-x: auto; }
+  table { border-collapse: collapse; margin-top: 1rem; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: .35rem .6rem; text-align: left; font-size: .9rem; }
+  th { background: #f3f3f3; }
+  .error { color: #b00020; margin-top: 1rem; }
+  .muted { color: #666; font-size: .9rem; }
+  .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<h1>Secure Text-to-SQL Assistant</h1>
+
+<label for="key">API key</label>
+<input id="key" type="password" placeholder="demo-sales-key">
+<div id="who" class="muted"></div>
+
+<label for="q">Question</label>
+<textarea id="q" rows="3" placeholder="Top 5 customers by total spending"></textarea>
+<button id="go">Ask</button>
+
+<div id="error" class="error"></div>
+<div id="out"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+$("key").addEventListener("change", async () => {
+  $("who").textContent = "";
+  const r = await fetch("/me", { headers: { "X-API-Key": $("key").value } });
+  if (r.ok) {
+    const d = await r.json();
+    $("who").textContent = "Signed in as " + d.user + " (" + d.role + "). Tables: " + d.tables.join(", ");
+  } else {
+    $("who").textContent = "Invalid API key.";
+  }
+});
+
+$("go").addEventListener("click", async () => {
+  $("error").textContent = "";
+  $("out").replaceChildren();
+  const r = await fetch("/ask", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": $("key").value },
+    body: JSON.stringify({ question: $("q").value }),
+  });
+  const d = await r.json();
+  if (!r.ok) { $("error").textContent = d.detail || "Request failed."; return; }
+
+  const pre = document.createElement("pre");
+  pre.textContent = d.sql;
+  $("out").appendChild(pre);
+
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap";
+  const table = document.createElement("table");
+  const head = table.insertRow();
+  d.columns.forEach((c) => { const th = document.createElement("th"); th.textContent = c; head.appendChild(th); });
+  d.rows.forEach((row) => {
+    const tr = table.insertRow();
+    row.forEach((v) => { tr.insertCell().textContent = v === null ? "" : v; });
+  });
+  wrap.appendChild(table);
+  $("out").appendChild(wrap);
+
+  const note = document.createElement("p");
+  note.className = "muted";
+  note.textContent = d.rows.length + " row(s)" + (d.truncated ? " (truncated)" : "");
+  $("out").appendChild(note);
+});
+</script>
+</body>
+</html>
