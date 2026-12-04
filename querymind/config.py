@@ -25,6 +25,11 @@ class Settings:
     max_value_bytes: int = int(os.getenv("MAX_VALUE_BYTES", "100000"))
     max_result_bytes: int = int(os.getenv("MAX_RESULT_BYTES", "2000000"))
     query_timeout: float = float(os.getenv("QUERY_TIMEOUT_SECONDS", "5"))
+    consistency_samples: int = int(os.getenv("CONSISTENCY_SAMPLES", "1"))
+    min_agreement: float = float(os.getenv("MIN_AGREEMENT", "0.6"))
+    sample_temperature: float = float(os.getenv("SAMPLE_TEMPERATURE", "0.7"))
+    rate_limit_per_minute: int = int(os.getenv("RATE_LIMIT_PER_MINUTE", "30"))
+    auth_fail_limit: int = int(os.getenv("AUTH_FAIL_LIMIT_PER_MINUTE", "10"))
     session_turns: int = int(os.getenv("SESSION_TURNS", "3"))
     audit_log: str = os.getenv("AUDIT_LOG", "logs/audit.jsonl")
 

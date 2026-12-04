@@ -81,7 +81,7 @@ async def test_scoring_categories(demo_db):
     }
 
     class ByQuestion:
-        async def chat(self, messages):
+        async def chat(self, messages, temperature=0.0):
             return replies[next(m["content"] for m in messages if m["role"] == "user")]
 
     run = await evaluate({}, ByQuestion(), qs, _cfg(demo_db), progress=False)
@@ -102,7 +102,7 @@ async def test_empty_wrong_and_repair_rescue_are_tracked(demo_db):
         def __init__(self):
             self.n = 0
 
-        async def chat(self, messages):
+        async def chat(self, messages, temperature=0.0):
             q = next(m["content"] for m in messages if m["role"] == "user")
             if "France" in q:
                 return "SELECT name FROM customers WHERE country = 'france'"  # empty, gold not
@@ -138,3 +138,18 @@ def test_summarize_groups():
     s = summarize(recs)
     assert s["by_tag"]["a"]["accuracy"] == 0.5 and s["by_difficulty"]["hard"]["accuracy"] == 0.0
     assert s["mean_seconds"] == 2 and s["mean_attempts"] == 2
+
+
+def test_flag_metrics():
+    base = {"attempts": 1, "outcome": "x", "difficulty": "easy", "tags": [], "seconds": 1}
+    recs = [
+        {**base, "correct": True, "flagged": False},
+        {**base, "correct": False, "flagged": True},
+        {**base, "correct": False, "flagged": False},
+        {**base, "correct": True, "flagged": True},
+    ]
+    s = summarize(recs)
+    assert s["flagged"] == 2
+    assert s["flag_precision"] == 0.5  # of flagged, half were wrong
+    assert s["flag_recall"] == 0.5  # of wrong, half were flagged
+    assert s["accuracy_unflagged"] == 0.5

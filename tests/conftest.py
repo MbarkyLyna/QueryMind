@@ -3,9 +3,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from querymind.auth import auth_failures
 from querymind.config import settings
 from querymind.demo import create_demo_db
-from querymind.main import app, get_backend, sessions
+from querymind.main import app, ask_limiter, get_backend, sessions
 from querymind.schema import load_schema, resolve_access
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,7 +19,7 @@ class ScriptedBackend:
         self.replies = list(replies)
         self.calls: list[list[dict]] = []
 
-    async def chat(self, messages):
+    async def chat(self, messages, temperature=0.0):
         self.calls.append(messages)
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         if isinstance(reply, Exception):
@@ -55,6 +56,8 @@ def _settings(monkeypatch, demo_db, tmp_path):
     monkeypatch.setattr(settings, "audit_log", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr(settings, "retry_on_empty", False)
     sessions._data.clear()
+    ask_limiter.clear()
+    auth_failures.clear()
 
 
 @pytest.fixture()

@@ -10,6 +10,7 @@ from querymind.auth import User, get_current_user
 from querymind.config import settings
 from querymind.llm import CannotAnswer, ChatBackend, LLMUnavailable, OllamaBackend
 from querymind.pipeline import PipelineConfig, PipelineError, run_pipeline
+from querymind.ratelimit import RateLimiter
 from querymind.schema import load_schema, resolve_access
 from querymind.sessions import SESSION_ID, SessionStore
 
@@ -17,6 +18,7 @@ log = logging.getLogger("querymind")
 
 app = FastAPI(title="QueryMind")
 sessions = SessionStore(max_turns=settings.session_turns)
+ask_limiter = RateLimiter(settings.rate_limit_per_minute)
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -59,6 +61,11 @@ async def ask(
     user: User = Depends(get_current_user),
     backend: ChatBackend = Depends(get_backend),
 ):
+    if wait := ask_limiter.retry_after(user.name):
+        raise HTTPException(
+            status_code=429, detail="Rate limit exceeded.", headers={"Retry-After": str(wait)}
+        )
+    ask_limiter.record(user.name)
     sql = None
     attempts = 1
     try:
@@ -102,5 +109,8 @@ async def ask(
         "truncated": result.truncated,
         "empty": result.empty,
         "attempts": attempts,
+        "warnings": result.warnings,
+        "confidence": result.confidence,
+        "low_confidence": result.low_confidence,
         "message": "The query ran correctly but no rows matched." if result.empty else None,
     }

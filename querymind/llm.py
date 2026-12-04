@@ -18,7 +18,7 @@ class LLMUnavailable(Exception):
 
 
 class ChatBackend(Protocol):
-    async def chat(self, messages: list[dict[str, str]]) -> str: ...
+    async def chat(self, messages: list[dict[str, str]], temperature: float = 0.0) -> str: ...
 
 
 class OllamaBackend:
@@ -31,10 +31,10 @@ class OllamaBackend:
             timeout=timeout if timeout is not None else settings.llm_timeout,
         )
 
-    async def chat(self, messages: list[dict[str, str]]) -> str:
+    async def chat(self, messages: list[dict[str, str]], temperature: float = 0.0) -> str:
         try:
             response = await self._client.chat(
-                model=self.model, messages=messages, options={"temperature": 0}
+                model=self.model, messages=messages, options={"temperature": temperature}
             )
         except (ConnectionError, TimeoutError, httpx.HTTPError, ollama.RequestError) as exc:
             raise LLMUnavailable(f"Cannot reach the language model: {exc}") from exc
@@ -59,8 +59,10 @@ def extract_sql(text: str) -> str:
     return text.strip().rstrip(";").strip()
 
 
-async def generate_sql(backend: ChatBackend, messages: list[dict[str, str]]) -> str:
-    sql = extract_sql(await backend.chat(messages))
+async def generate_sql(
+    backend: ChatBackend, messages: list[dict[str, str]], temperature: float = 0.0
+) -> str:
+    sql = extract_sql(await backend.chat(messages, temperature=temperature))
     if sql.upper().startswith("CANNOT_ANSWER"):
         raise CannotAnswer(
             "The question cannot be answered with the tables available to your role."

@@ -7,9 +7,12 @@ from functools import lru_cache
 from typing import Any
 
 import yaml
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 
 from querymind.config import settings
+from querymind.ratelimit import RateLimiter
+
+auth_failures = RateLimiter(settings.auth_fail_limit)
 
 
 @dataclass(frozen=True)
@@ -68,8 +71,14 @@ def authenticate(api_key: str, config: AccessConfig) -> User | None:
     return found
 
 
-def get_current_user(x_api_key: str = Header(default="")) -> User:
+def get_current_user(request: Request, x_api_key: str = Header(default="")) -> User:
+    ip = request.client.host if request.client else "unknown"
+    if wait := auth_failures.retry_after(ip):
+        raise HTTPException(
+            status_code=429, detail="Too many failed attempts.", headers={"Retry-After": str(wait)}
+        )
     user = authenticate(x_api_key, load_config(settings.access_config))
     if user is None:
+        auth_failures.record(ip)
         raise HTTPException(status_code=401, detail="Invalid or missing API key.")
     return user

@@ -209,3 +209,91 @@ async def test_backend_error_mapping(exc):
     with pytest.raises(LLMUnavailable):
         await backend.chat([{"role": "user", "content": "x"}])
     assert ollama.ResponseError  # sanity: the other mapped error type exists
+
+
+# ---- guards against silent errors ----
+Q45 = "How many orders contain more than one distinct product?"
+Q45_BAD = (
+    "SELECT COUNT(DISTINCT order_id) FROM order_items "
+    "GROUP BY order_id HAVING COUNT(DISTINCT product_id) > 1"
+)
+Q45_GOOD = (
+    "SELECT COUNT(*) FROM (SELECT order_id FROM order_items "
+    "GROUP BY order_id HAVING COUNT(DISTINCT product_id) > 1)"
+)
+
+
+def test_wrong_shape_is_repaired(client, use_backend):
+    backend = use_backend(Q45_BAD, Q45_GOOD)
+    r = ask(client, Q45)
+    body = r.json()
+    assert r.status_code == 200 and body["warnings"] == []
+    assert len(body["rows"]) == 1 and body["attempts"] == 2
+    assert "single number" in backend.calls[1][-1]["content"]
+
+
+def test_wrong_shape_that_cannot_be_repaired_is_flagged_not_hidden(client, use_backend):
+    use_backend(Q45_BAD)  # the model never learns
+    r = ask(client, Q45)
+    assert r.status_code == 200
+    assert r.json()["warnings"] and "single number" in r.json()["warnings"][0]
+
+
+def test_repair_that_breaks_falls_back_to_the_flagged_answer(client, use_backend):
+    use_backend(Q45_BAD, "SELECT nope FROM nowhere", "SELECT nope FROM nowhere")
+    r = ask(client, Q45)
+    assert r.status_code == 200 and r.json()["warnings"]
+
+
+def test_consensus_majority_overrides_a_lone_greedy_answer(client, use_backend, monkeypatch):
+    from querymind.config import settings
+
+    monkeypatch.setattr(settings, "consistency_samples", 3)
+    use_backend("SELECT 111", "SELECT COUNT(*) FROM customers", "SELECT COUNT(*) FROM customers")
+    body = ask(client, "customers please").json()
+    assert body["rows"] == [[60]]
+    assert body["confidence"] == pytest.approx(2 / 3) and body["low_confidence"] is False
+
+
+def test_consensus_disagreement_is_flagged_low_confidence(client, use_backend, monkeypatch):
+    from querymind.config import settings
+
+    monkeypatch.setattr(settings, "consistency_samples", 3)
+    use_backend("SELECT 1", "SELECT 2", "SELECT 3")
+    body = ask(client, "something ambiguous").json()
+    assert body["low_confidence"] is True and body["confidence"] == pytest.approx(1 / 3)
+
+
+def test_consensus_agreement_is_high_confidence(client, use_backend, monkeypatch):
+    from querymind.config import settings
+
+    monkeypatch.setattr(settings, "consistency_samples", 3)
+    use_backend("SELECT COUNT(*) FROM customers")
+    body = ask(client, "how many customers").json()
+    assert body["confidence"] == 1.0 and body["low_confidence"] is False
+
+
+# ---- rate limiting ----
+def test_ask_rate_limit(client, use_backend, monkeypatch):
+    from querymind.main import ask_limiter
+
+    monkeypatch.setattr(ask_limiter, "limit", 2)
+    use_backend("SELECT COUNT(*) FROM customers")
+    assert ask(client, "how many customers").status_code == 200
+    assert ask(client, "how many customers").status_code == 200
+    r = ask(client, "how many customers")
+    assert r.status_code == 429 and "Retry-After" in r.headers
+    assert ask(client, "how many customers", headers=SALES).status_code == 200  # per user
+
+
+def test_failed_auth_attempts_are_throttled(client, use_backend, monkeypatch):
+    from querymind.auth import auth_failures
+
+    monkeypatch.setattr(auth_failures, "limit", 3)
+    use_backend("SELECT 1")
+    bad = {"X-API-Key": "wrong"}
+    codes = [client.get("/me", headers=bad).status_code for _ in range(5)]
+    assert codes == [401, 401, 401, 429, 429]
+    assert (
+        client.get("/me", headers=ADMIN).status_code == 429
+    )  # even a good key, until the window passes

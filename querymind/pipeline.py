@@ -5,8 +5,10 @@ import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from querymind.compare import signature
 from querymind.config import settings
 from querymind.db import ExecutionError, execute_readonly
+from querymind.guards import shape_problem
 from querymind.llm import CannotAnswer, ChatBackend, generate_sql
 from querymind.prompts import build_context, system_prompt
 from querymind.schema import Access, load_schema
@@ -21,6 +23,9 @@ class PipelineConfig:
     max_repairs: int = 2
     retry_on_empty: bool = True
     max_rows: int = 200
+    samples: int = 1
+    min_agreement: float = 0.6
+    sample_temperature: float = 0.7
 
     @classmethod
     def from_settings(cls) -> "PipelineConfig":
@@ -31,6 +36,9 @@ class PipelineConfig:
             max_repairs=settings.max_repairs,
             retry_on_empty=settings.retry_on_empty,
             max_rows=settings.max_rows,
+            samples=settings.consistency_samples,
+            min_agreement=settings.min_agreement,
+            sample_temperature=settings.sample_temperature,
         )
 
 
@@ -38,7 +46,7 @@ class PipelineConfig:
 class Attempt:
     sql: str
     error: str | None = None  # None = produced rows
-    kind: str = "ok"  # ok | rejected | execution_error | empty
+    kind: str = "ok"  # ok | rejected | execution_error | empty | suspect
 
 
 @dataclass
@@ -49,10 +57,19 @@ class PipelineResult:
     truncated: bool
     empty: bool
     attempts: list[Attempt] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    confidence: float | None = None  # share of sampled answers agreeing (None = not sampled)
+    low_confidence: bool = False
+    selected_by: str = "greedy"  # greedy | majority
 
     @property
     def repaired(self) -> bool:
-        return any(a.kind in ("rejected", "execution_error") for a in self.attempts)
+        return any(a.kind in ("rejected", "execution_error", "suspect") for a in self.attempts)
+
+    @property
+    def flagged(self) -> bool:
+        """True when the answer should be verified by a human."""
+        return bool(self.warnings) or self.low_confidence
 
 
 class PipelineError(Exception):
@@ -105,16 +122,17 @@ async def run_pipeline(
         ]
     messages.append({"role": "user", "content": question})
 
+    base_messages = list(messages)
     attempts: list[Attempt] = []
     last_kind, last_error, last_sql = "", "", None
+    suspect: tuple[dict, str] | None = None  # executed fine, but the shape looks wrong
+    result: dict | None = None
 
     async def run_once(raw_sql: str) -> dict:
         safe_sql = validate_sql(raw_sql, access, schema)
-        result = await asyncio.to_thread(
-            execute_readonly, safe_sql, access, cfg.db_path, cfg.max_rows
-        )
-        result["sql"] = safe_sql
-        return result
+        out = await asyncio.to_thread(execute_readonly, safe_sql, access, cfg.db_path, cfg.max_rows)
+        out["sql"] = safe_sql
+        return out
 
     for round_no in range(cfg.max_repairs + 1):
         try:
@@ -122,32 +140,42 @@ async def run_pipeline(
         except CannotAnswer:
             if round_no == 0:
                 raise
-            break  # a repair round gave up: report the previous failure
+            break  # a repair round gave up: fall back to what we already have
         last_sql = raw_sql
         try:
-            result = await run_once(raw_sql)
+            candidate = await run_once(raw_sql)
         except ValidationError as exc:
             last_kind, last_error = "rejected", str(exc)
-            attempts.append(Attempt(raw_sql, str(exc), "rejected"))
+            attempts.append(Attempt(raw_sql, last_error, "rejected"))
+            feedback = _repair_message(last_error)
         except ExecutionError as exc:
             last_kind, last_error = "execution_error", str(exc)
-            attempts.append(Attempt(raw_sql, str(exc), "execution_error"))
+            attempts.append(Attempt(raw_sql, last_error, "execution_error"))
+            feedback = _repair_message(last_error)
         else:
-            break
+            problem = shape_problem(question, candidate["columns"], candidate["rows"])
+            if problem is None:
+                result = candidate
+                break
+            suspect = (candidate, problem)
+            attempts.append(Attempt(candidate["sql"], problem, "suspect"))
+            feedback = f"That query ran, but: {problem}\nOutput only one corrected SQLite SELECT statement."
         messages += [
             {"role": "assistant", "content": raw_sql},
-            {"role": "user", "content": _repair_message(last_error)},
+            {"role": "user", "content": feedback},
         ]
-    else:
-        result = None
 
+    warnings: list[str] = []
+    if result is None and suspect is not None:
+        result, problem = suspect  # best effort, flagged for human review
+        warnings.append(problem)
     if result is None:
         raise PipelineError(last_kind, last_error, last_sql, attempts)
 
     attempts.append(Attempt(result["sql"], None, "ok" if result["rows"] else "empty"))
 
     # An empty result is not an error, but it is often a wrong literal. Retry once.
-    if not result["rows"] and cfg.retry_on_empty:
+    if not result["rows"] and cfg.retry_on_empty and not warnings:
         retry_messages = [
             *messages,
             {"role": "assistant", "content": result["sql"]},
@@ -162,6 +190,13 @@ async def run_pipeline(
             attempts.append(Attempt(retry["sql"], None, "ok"))
             result = retry
 
+    confidence, low_confidence, selected_by = None, False, "greedy"
+    if cfg.samples > 1:
+        result, confidence, selected_by = await _consensus(
+            result, base_messages, backend, run_once, cfg
+        )
+        low_confidence = confidence < cfg.min_agreement
+
     return PipelineResult(
         sql=result["sql"],
         columns=result["columns"],
@@ -169,4 +204,36 @@ async def run_pipeline(
         truncated=result["truncated"],
         empty=not result["rows"],
         attempts=attempts,
+        warnings=warnings,
+        confidence=confidence,
+        low_confidence=low_confidence,
+        selected_by=selected_by,
     )
+
+
+async def _consensus(primary: dict, base_messages, backend, run_once, cfg: PipelineConfig):
+    """Self-consistency: sample extra answers, group them by result set, return the majority.
+
+    Disagreement between independent samples is evidence the model is guessing. Samples
+    that fail validation or execution count against agreement.
+    """
+
+    async def sample() -> dict | None:
+        try:
+            return await run_once(
+                await generate_sql(backend, base_messages, temperature=cfg.sample_temperature)
+            )
+        except (CannotAnswer, ValidationError, ExecutionError):
+            return None
+
+    extra = await asyncio.gather(*(sample() for _ in range(cfg.samples - 1)))
+    groups: dict[tuple, list[dict]] = {signature(primary["rows"]): [primary]}
+    for r in extra:
+        if r is not None:
+            groups.setdefault(signature(r["rows"]), []).append(r)
+    primary_sig = signature(primary["rows"])
+    best_sig = max(groups, key=lambda k: (len(groups[k]), k == primary_sig))
+    confidence = len(groups[best_sig]) / cfg.samples
+    if best_sig == primary_sig:
+        return primary, confidence, "greedy"
+    return groups[best_sig][0], confidence, "majority"

@@ -17,6 +17,7 @@
   .error { color: #b00020; margin-top: 1rem; }
   .muted { color: #666; font-size: .9rem; }
   .table-wrap { overflow-x: auto; }
+  .warn { background: #fff4e5; border: 1px solid #f0b36a; padding: .5rem .8rem; margin-top: .8rem; }
   .turn { border-top: 1px solid #ddd; margin-top: 1.5rem; padding-top: .5rem; }
 </style>
 </head>
@@ -109,6 +110,18 @@ function render(question, d) {
     wrap.appendChild(table);
     turn.appendChild(wrap);
   }
+
+  const notes = [...(d.warnings || [])];
+  if (d.low_confidence) {
+    notes.push("Low confidence: repeated runs of the model disagreed (agreement " +
+      Math.round(100 * d.confidence) + "%). Verify this answer before using it.");
+  }
+  notes.forEach((t) => {
+    const w = document.createElement("div");
+    w.className = "warn";
+    w.textContent = t;
+    turn.appendChild(w);
+  });
 
   const note = document.createElement("p");
   note.className = "muted";

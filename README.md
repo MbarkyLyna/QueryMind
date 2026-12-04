@@ -39,6 +39,7 @@ Temperature 0, one local machine, identical questions across configurations (pai
 |---|---|---|
 | q36 average order lines per order | averaged `quantity` instead of counting lines | misread aggregate |
 | q37 average order value | averaged per order line instead of per order | average of per-group totals |
+| q45 orders containing more than one distinct product | `GROUP BY order_id ... HAVING` without an outer count returns one row per order instead of one number | wrong granularity (caught by the result-shape guard) |
 | q46 employees above their department's average | `employees.department` inside a subquery over `employees` binds to the inner table, so the comparison is vacuous | shadowed correlated reference |
 
 ### Validity
@@ -85,8 +86,8 @@ uv run python scripts/show_failures.py q36 q37 q46
 - **Gold set**: `querymind/evaluation/questions.jsonl`. 12 easy, 22 medium, 17 hard; tags for joins, aggregates, date logic, subqueries, set operations, empty results and 5 multi-turn follow-ups.
 - **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored; floats are compared to 4 decimals.
 - **Outcome per question**: `correct`, `wrong_result`, `empty_wrong` (returned nothing, should have), `rejected`, `execution_error`, `cannot_answer`, `llm_error`.
-- **Also reported**: accuracy with zero repairs, questions rescued by the repair loop, mean attempts, seconds per question, 95% Wilson interval.
-- `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout.
+- **Also reported**: accuracy with zero repairs, answers flagged for review, accuracy of unflagged answers, questions rescued by the repair loop, mean attempts, seconds per question, 95% Wilson interval.
+- `--samples N` enables self-consistency. `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout.
 
 Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules (revenue = quantity x price), SQLite hints, few-shot examples and follow-up handling. Few-shot examples are shown to a role only if they validate against that role's visible schema, so they cannot leak a hidden column.
 
@@ -103,12 +104,22 @@ question + session history
 
 The API and the evaluation harness call the same `run_pipeline`, so the measured system is the served system.
 
+## Guarding against silent errors
+
+A valid query that returns a wrong answer cannot be proven wrong without ground truth, so no check is complete. QueryMind layers three checks that each catch a different subset, and the evaluation measures them instead of assuming they work.
+
+1. **Result-shape guard** (deterministic, always on). A plain single-number question ("How many ...?") must return one value. If the query returns a table, the error is fed back to the model for repair; if repair fails, the answer is returned with a `warnings` entry. It is conservative: it never fires on any of the 51 gold answers (tested). It catches q45, where the 7B model returned one row per order instead of a count.
+2. **Self-consistency** (opt-in, `CONSISTENCY_SAMPLES=N`). N answers are sampled, executed and grouped by result set; the majority result is returned together with a `confidence` (share of agreeing samples). Confidence below `MIN_AGREEMENT` sets `low_confidence` and the UI asks the user to verify. Cost: N model calls per question.
+3. **Human verification**. Every response includes the SQL that ran; flagged answers are marked in the UI and the audit log.
+
+`python -m querymind.evaluation --samples 5` reports, per configuration, how many answers were flagged and the accuracy of the unflagged ones. A guard is only useful if unflagged answers are more accurate than flagged ones, so that number is the one to read.
+
 ## Security model
 
 1. **Prompt**: the model only sees tables and columns the role may read.
 2. **Validator** (sqlglot): exactly one `SELECT`/`UNION`; no write or DDL node anywhere; allowed tables only; no table-valued functions; no schema-qualified names; no CTE that shadows a real table; blocked functions (`load_extension`, `zeroblob`, `randomblob`, ...). Queries are qualified against the role's visible schema: `SELECT *` expands to allowed columns only, and any restricted or unknown column is rejected.
 3. **Database**: file opened `mode=ro`, `query_only`, a SQLite **authorizer** allowing reads only on whitelisted table and column pairs and denying dangerous functions, a timeout (which also stops runaway recursive CTEs), a row cap, a per-value size cap (`SQLITE_LIMIT_LENGTH`) and a total result-size cap.
-4. **Access**: API keys stored as SHA-256 hashes, config loaded once.
+4. **Access**: API keys stored as SHA-256 hashes, config loaded once; per-user rate limit on `/ask` and throttling of failed key attempts per IP (HTTP 429 with `Retry-After`).
 5. **Audit**: every request logged to `logs/audit.jsonl` (user, role, question, SQL, status, attempts).
 
 The database layer is tested without the validator, so either layer alone refuses the attacks in the test suite.
@@ -133,7 +144,7 @@ Business hints for the model live in `config/schema_notes.yaml`.
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /ask` `{question, session_id?}` | Header `X-API-Key`. Returns `sql, columns, rows, truncated, empty, attempts, message` |
+| `POST /ask` `{question, session_id?}` | Header `X-API-Key`. Returns `sql, columns, rows, truncated, empty, attempts, warnings, confidence, low_confidence, message` |
 | `GET /me` | User, role, visible tables and columns |
 | `DELETE /session/{id}` | Forget a conversation |
 
@@ -146,19 +157,36 @@ Business hints for the model live in `config/schema_notes.yaml`.
 | 401 | Missing or invalid key |
 | 403 | Query rejected by the validator after all repair attempts |
 | 422 | Question cannot be answered with the role's tables, or invalid input |
+| 429 | Rate limit exceeded, or too many failed key attempts |
 | 502 | **Only** Ollama problems: unreachable, timed out, model not pulled |
 | 500 | A genuine bug (logged with traceback; never reported as a model outage) |
 
 ## Project layout
 
 ```
-querymind/        app: main, pipeline, llm, prompts, validator, db, schema, auth, sessions, audit
+querymind/        app: main, pipeline, llm, prompts, validator, guards, db, schema, auth, ratelimit, sessions, audit
 querymind/evaluation/   gold questions, metrics, runner (python -m querymind.evaluation)
 config/           access.yaml (roles, users), schema_notes.yaml (model hints)
 scripts/          create_demo_db.py, hash_key.py, show_failures.py
-tests/            112 tests, LLM mocked
+tests/            134 tests, LLM mocked
 eval_results/     raw per-question evaluation output
 ```
+
+## Deployment
+
+The app speaks plain HTTP and should not face the internet directly. Bind it to localhost and put a TLS-terminating reverse proxy in front, for example Caddy (automatic certificates):
+
+```
+querymind.example.com {
+    reverse_proxy 127.0.0.1:8000
+}
+```
+
+```bash
+uv run uvicorn querymind.main:app --host 127.0.0.1 --port 8000
+```
+
+Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), point `DB_PATH` at a database file the process can only read, and keep `.env` and `logs/` out of version control.
 
 ## Development
 
@@ -179,8 +207,8 @@ Tests (LLM mocked) cover the validator, the database layer independently, auth, 
 
 - SQLite only. A PostgreSQL port would use a read-only role plus the same validator and column rules.
 - Session history is in memory (single process, lost on restart).
-- Wrong-but-valid queries are not detectable by the validator or the repair loop; the evaluation quantifies them.
-- No rate limiting, TLS or key rotation; the demo keys are public.
+- No check can prove an answer correct. The shape guard and self-consistency catch a subset of wrong-but-valid queries; the rest are only visible through the SQL shown with each answer.
+- Rate limits are in-memory (single process). No key rotation. The demo keys are public.
 - The gold set targets the demo schema only.
 
 ## License

@@ -34,7 +34,7 @@ class OracleBackend:
     def __init__(self) -> None:
         self.current = ""
 
-    async def chat(self, messages):
+    async def chat(self, messages, temperature=0.0):
         return self.current
 
 
@@ -70,7 +70,15 @@ async def score_question(q: dict, backend, cfg: PipelineConfig, access, gold_row
     else:
         ok = results_match(gold_rows, res.rows, is_ordered(q["gold_sql"]))
         outcome = "correct" if ok else ("empty_wrong" if res.empty else "wrong_result")
-        rec.update(correct=ok, outcome=outcome, pred_sql=res.sql, attempts=len(res.attempts))
+        rec.update(
+            correct=ok,
+            outcome=outcome,
+            pred_sql=res.sql,
+            attempts=len(res.attempts),
+            flagged=res.flagged,
+            confidence=res.confidence,
+            warnings=res.warnings,
+        )
     rec["seconds"] = round(time.perf_counter() - start, 3)
     return rec
 
@@ -96,14 +104,34 @@ async def evaluate(label: dict, backend, questions, cfg, set_current=None, progr
     return {**label, "summary": summarize(records), "records": records}
 
 
-def pct(x: float) -> str:
-    return f"{100 * x:.0f}%"
+def pct(x: float | None) -> str:
+    return "-" if x is None else f"{100 * x:.0f}%"
+
+
+def collect_runs(out: Path) -> list[dict]:
+    """Latest result file per (model, prompt, repairs, samples); the oracle is excluded."""
+    latest: dict[tuple, dict] = {}
+    for f in sorted(out.glob("*.json")):  # file names start with a timestamp
+        run = json.loads(f.read_text(encoding="utf-8"))
+        if run.get("model") == "oracle":
+            continue
+        latest[(run["model"], run["prompt"], run["max_repairs"], run.get("samples", 1))] = run
+    return sorted(
+        latest.values(),
+        key=lambda r: (
+            r["model"],
+            r["prompt"],
+            r.get("samples", 1),
+            r["max_repairs"],
+        ),
+    )
 
 
 def fmt_table(runs: list[dict]) -> str:
     head = (
-        "| Model | Prompt | Repairs | Exec. accuracy (95% CI) | No-repair | Easy | Medium | Hard | s/question |\n"
-        "|---|---|---|---|---|---|---|---|---|\n"
+        "| Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | No-repair | Easy | Medium | Hard "
+        "| Flagged | Acc. unflagged | s/question |\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|\n"
     )
     rows = []
     for r in runs:
@@ -115,10 +143,10 @@ def fmt_table(runs: list[dict]) -> str:
 
         lo, hi = s["ci95"]
         rows.append(
-            f"| {r['model']} | {r['prompt']} | {r['max_repairs']} | "
+            f"| {r['model']} | {r['prompt']} | {r['max_repairs']} | {r.get('samples', 1)} | "
             f"**{pct(s['accuracy'])}** ({s['correct']}/{s['n']}; {pct(lo)}-{pct(hi)}) | "
             f"{pct(s['accuracy_no_repair'])} | {by('easy')} | {by('medium')} | {by('hard')} | "
-            f"{s['mean_seconds']:.1f} |"
+            f"{s.get('flagged', 0)} | {pct(s.get('accuracy_unflagged', s['accuracy']))} | {s['mean_seconds']:.1f} |"
         )
     return head + "\n".join(rows)
 
@@ -154,8 +182,9 @@ async def main_async(args) -> None:
                     max_repairs=repairs,
                     retry_on_empty=args.empty_retry,
                     max_rows=BIG,
+                    samples=args.samples,
                 )
-                print(f"== model={model} prompt={prompt} repairs={repairs}")
+                print(f"== model={model} prompt={prompt} repairs={repairs} samples={args.samples}")
                 if args.backend == "oracle":
                     backend = OracleBackend()
                     set_current = lambda sql, b=backend: setattr(b, "current", sql)  # noqa: E731
@@ -166,23 +195,25 @@ async def main_async(args) -> None:
                     "prompt": prompt,
                     "max_repairs": repairs,
                     "empty_retry": args.empty_retry,
+                    "samples": args.samples,
                     "timestamp": stamp,
                 }
                 run = await evaluate(label, backend, questions, cfg, set_current)
                 runs.append(run)
                 safe = re.sub(r"[^A-Za-z0-9.]+", "-", model)
-                (out / f"{stamp}_{safe}_{prompt}_r{repairs}.json").write_text(
+                (out / f"{stamp}_{safe}_{prompt}_r{repairs}_s{args.samples}.json").write_text(
                     json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8"
                 )
-    table = fmt_table(runs)
-    print("\n" + table)
+    print("\n" + fmt_table(runs))
     if args.update_readme:
+        merged = collect_runs(out)
         meta = (
-            f"_Measured {stamp[:8]} on {len(questions)} questions, execution accuracy "
-            f"(result sets compared, not SQL text). Raw per-question output: `eval_results/`._"
+            f"_Updated {stamp[:8]}; {len(questions)} questions in the latest run; execution accuracy "
+            "(result sets compared, not SQL text). Latest result file per configuration. "
+            "Raw per-question output: `eval_results/`._"
         )
-        update_readme(Path(args.update_readme), table, meta)
-        print(f"\nREADME updated: {args.update_readme}")
+        update_readme(Path(args.update_readme), fmt_table(merged), meta)
+        print(f"\nREADME updated: {args.update_readme} ({len(merged)} configurations)")
 
 
 def main() -> None:
@@ -191,6 +222,9 @@ def main() -> None:
     p.add_argument("--models", nargs="+", default=[settings.ollama_model])
     p.add_argument("--prompts", nargs="+", default=list(VERSIONS), choices=VERSIONS)
     p.add_argument("--repairs", nargs="+", type=int, default=[0, 2])
+    p.add_argument(
+        "--samples", type=int, default=1, help="self-consistency samples per question (1 = off)"
+    )
     p.add_argument(
         "--empty-retry", action="store_true", help="enable the retry-on-empty-result step"
     )
