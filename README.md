@@ -8,9 +8,6 @@ Ask your database questions in plain language. A **local, open-source LLM** (Oll
 
 ## Results
 
-<!-- RESULTS:START -->
-_No results recorded yet._
-<!-- RESULTS:END -->
 
 Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox, which proves the scoring is not broken and that the validator never changes a query's result. This runs in CI.
 
