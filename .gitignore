@@ -5,3 +5,5 @@ __pycache__/
 data/*.db
 logs/*.jsonl
 .pytest_cache/
+.ruff_cache/
+dist/

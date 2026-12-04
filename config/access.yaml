@@ -1,22 +1,37 @@
-# Roles define which tables a user may query.
-# Users map an API key to a role.
-# Change the demo keys before any real use.
+# Roles say which tables and columns a user may read.
+#   tables:
+#     orders: "*"                     # every column
+#     customers: [id, name, country]  # allow-list: anything not listed is invisible
+# Users map an API key (stored as SHA-256) to a role.
+# Generate a hash:  python scripts/hash_key.py [key]
+# The demo keys below are PUBLIC (see README). Replace them before any real use.
 
 roles:
   admin:
-    tables: [customers, products, orders, order_items, employees]
+    tables:
+      customers: "*"
+      products: "*"
+      orders: "*"
+      order_items: "*"
+      employees: "*"
   sales:
-    tables: [customers, products, orders, order_items]
+    tables:
+      customers: "*"
+      products: "*"
+      orders: "*"
+      order_items: "*"
   support:
-    tables: [customers, orders]
+    tables:
+      customers: [id, name, country, created_at]   # no email
+      orders: "*"
 
 users:
   alice:
-    api_key: "demo-admin-key"
+    api_key_sha256: "ac5bb3526d3be432ba19fb1fc0712d350c160bd2169cd24401c9fcaeaac2d860"   # demo-admin-key
     role: admin
   bob:
-    api_key: "demo-sales-key"
+    api_key_sha256: "2e31555da0419daf4f3c32fc0f82de1ae01b8e6160702ca85ae3a21c69f4366d"   # demo-sales-key
     role: sales
   carol:
-    api_key: "demo-support-key"
+    api_key_sha256: "a9e99ff0e3a6317a4c201ed8e7f5dff708661b4f565315a7b6800f9d8d091d0c" # demo-support-key
     role: support

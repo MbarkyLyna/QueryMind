@@ -1,166 +1,142 @@
-# Secure Text-to-SQL Assistant
+# QueryMind
 
-Ask questions about a database in plain language. A local LLM turns each question into a SQL query, and the query only runs if it passes strict security checks: read-only, table whitelist, and per-role access.
+Ask your database questions in plain language. A **local, open-source LLM** (Ollama) writes the SQL, a **layered security model** decides what may run, and an **evaluation harness** measures whether the SQL is actually correct.
 
-The project is small on purpose. Everything runs locally, with free and open source components, and no data leaves your machine.
+- **Measured**: 51 gold questions, execution accuracy (result sets compared, not SQL text), per model / prompt version / repair setting / difficulty, with 95% confidence intervals.
+- **Safe by construction**: SQL validator + column-level access + read-only sandboxed SQLite connection. The LLM is never trusted.
+- **Private**: nothing leaves your machine.
 
-## What it does
+## Results
 
-1. A user sends a question with an API key.
-2. The API identifies the user and their role.
-3. The LLM receives only the schema of the tables that role may access.
-4. The generated SQL is parsed and validated before anything touches the database.
-5. The query runs on a read-only connection with a second layer of protection.
-6. The result is returned and the whole exchange is written to an audit log.
+<!-- RESULTS:START -->
+_Not measured yet. Run the evaluation below and it fills this table in:_
 
-```
-Question --> Auth (API key -> role) --> LLM (sees allowed schema only)
-                                              |
-                                              v
-Result <-- Read-only execution <-- SQL validator (parse, whitelist)
-   |
-   v
-Audit log
-```
+`uv run python -m querymind.evaluation --models qwen2.5-coder:3b qwen2.5-coder:7b --update-readme README.md`
+<!-- RESULTS:END -->
 
-## Stack
-
-| Component | Role |
-|-----------|------|
-| Python 3.10+ | Language |
-| FastAPI | HTTP API |
-| Ollama | Runs the LLM locally (default model: `qwen2.5-coder:7b`, any Ollama model works) |
-| sqlglot | SQL parsing and validation |
-| SQLite | Demo database |
-| Plain HTML and JavaScript | Minimal web interface, no build step |
-| pytest | Tests |
-
-## Security design
-
-The LLM output is treated as untrusted input. Protection does not rely on the prompt.
-
-| Layer | What it enforces |
-|-------|------------------|
-| Role-based schema | The model only sees the tables the user's role may access |
-| SQL validator | Exactly one statement, SELECT only (UNION allowed), no write or DDL node anywhere in the query, every table in the role's whitelist, no schema-qualified names, no table-valued functions, no dangerous functions |
-| Read-only connection | SQLite file opened in `mode=ro` with `query_only` enabled |
-| SQLite authorizer | A second whitelist enforced by the database engine itself: reads allowed only on permitted tables, everything else denied |
-| Limits | Maximum rows returned and a query timeout |
-| Audit log | Every request is recorded with user, role, question, SQL and outcome |
-
-If the validator ever has a bug, the read-only connection and the authorizer still block the query.
+Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox, which proves the scoring is not broken and that the validator never changes a query's result. This runs in CI.
 
 ## Quick start
 
-### 1. Install Ollama and pull a model
+Requires [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
 
-Install Ollama from https://ollama.com, then:
-
-```
-ollama pull qwen2.5-coder:7b
-```
-
-### 2. Set up the project
-
-```
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python scripts/create_demo_db.py
+```bash
+ollama pull qwen2.5-coder:7b          # weak laptop: qwen2.5-coder:3b
+uv sync
+cp .env.example .env                  # Windows: copy .env.example .env
+uv run python scripts/create_demo_db.py
+uv run uvicorn querymind.main:app --reload
 ```
 
-Optional: copy `.env.example` to `.env` to change the model, database path or limits.
+Open http://127.0.0.1:8000 and enter an API key. No virtualenv activation is needed (`uv run` handles it), so PowerShell's `Activate.ps1` execution policy never comes up.
 
-### 3. Run
+Demo keys (public, for the demo only; replace before any real use):
+
+| Key | Role | Can read |
+|---|---|---|
+| `demo-admin-key` | admin | everything |
+| `demo-sales-key` | sales | customers, products, orders, order_items |
+| `demo-support-key` | support | customers (**without email**), orders |
+
+## Evaluation
+
+```bash
+# compare models x prompt versions x repair rounds, write raw results to eval_results/
+uv run python -m querymind.evaluation \
+    --models qwen2.5-coder:3b qwen2.5-coder:7b \
+    --prompts v1 v2 --repairs 0 2 \
+    --update-readme README.md
+```
+
+- **Gold set**: `querymind/evaluation/questions.jsonl`. 12 easy, 22 medium, 17 hard; tags for joins, aggregates, date logic, subqueries, set operations, empty results and 5 multi-turn follow-ups.
+- **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored; floats compared to 4 decimals.
+- **Outcome per question**: `correct`, `wrong_result`, `empty_wrong` (returned nothing, should have), `rejected`, `execution_error`, `cannot_answer`, `llm_error`.
+- **Also reported**: accuracy with zero repairs, questions rescued by the repair loop, mean attempts, seconds/question, 95% Wilson interval. With ~50 questions the interval is wide (about +/-12 points); differences smaller than that are noise.
+- `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` / `--limit` for quick runs.
+
+Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules (revenue = quantity x price), SQLite hints, few-shot examples and follow-up handling. Few-shot examples are shown to a role only if they validate against that role's visible schema, so they can never leak a hidden column.
+
+## How a question is answered
 
 ```
-uvicorn app.main:app --reload
+question + session history
+  -> prompt (only the tables/columns the role may see)
+  -> LLM (async, timeout)
+  -> validator            rejected  -> error fed back to the LLM, retry (MAX_REPAIRS)
+  -> sandboxed execution  failed    -> error fed back to the LLM, retry
+  -> rows | empty result (optional one retry) | typed error
 ```
 
-Open http://localhost:8000, enter an API key and ask a question.
+The API and the evaluation harness call the same `run_pipeline`, so the measured system is the served system.
 
-## Roles and users
+## Security model
 
-Access is defined in `config/access.yaml`.
+1. **Prompt**: the model only sees tables and columns the role may read.
+2. **Validator** (sqlglot): exactly one `SELECT`/`UNION`; no write/DDL node anywhere; allowed tables only; no table-valued functions; no schema-qualified names; no CTE that shadows a real table; blocked functions (`load_extension`, `zeroblob`, `randomblob`, ...). Queries are qualified against the role's visible schema: `SELECT *` expands to allowed columns only, and any restricted or unknown column is rejected.
+3. **Database**: file opened `mode=ro`, `query_only`, a SQLite **authorizer** allowing reads only on whitelisted table+column pairs and denying dangerous functions, a timeout (also stops runaway recursive CTEs), row cap, per-value size cap (`SQLITE_LIMIT_LENGTH`) and total result-size cap.
+4. **Access**: API keys stored as SHA-256 hashes, config loaded once.
+5. **Audit**: every request logged to `logs/audit.jsonl` (user, role, question, SQL, status, attempts).
 
-| User | API key | Role | Tables |
-|------|---------|------|--------|
-| alice | `demo-admin-key` | admin | customers, products, orders, order_items, employees |
-| bob | `demo-sales-key` | sales | customers, products, orders, order_items |
-| carol | `demo-support-key` | support | customers, orders |
+The database layer is tested without the validator, so either layer alone refuses the attacks in the test suite.
 
-Try the same question with different keys. For example, "What is the average salary per department?" works for alice, and is refused or not answerable for bob and carol, because the `employees` table is invisible to their roles.
+### Access config (`config/access.yaml`)
 
-Change the demo keys before any real use.
+```yaml
+roles:
+  support:
+    tables:
+      customers: [id, name, country, created_at]   # allow-list; email is invisible
+      orders: "*"
+users:
+  carol:
+    api_key_sha256: "<output of: uv run python scripts/hash_key.py>"
+    role: support
+```
+
+Business hints for the model live in `config/schema_notes.yaml`.
 
 ## API
 
-All endpoints except `/` require the header `X-API-Key`.
+| Endpoint | Purpose |
+|---|---|
+| `POST /ask` `{question, session_id?}` | Header `X-API-Key`. Returns `sql, columns, rows, truncated, empty, attempts, message` |
+| `GET /me` | User, role, visible tables and columns |
+| `DELETE /session/{id}` | Forget a conversation |
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/me` | Current user, role and allowed tables |
-| POST | `/ask` | Body: `{"question": "..."}`. Returns the SQL, columns, rows and a `truncated` flag |
+`session_id` (8-64 chars `[A-Za-z0-9_-]`) enables follow-ups ("now only France"); the last 3 turns are kept in memory per user.
 
-Example:
+| Status | Meaning |
+|---|---|
+| 200 | OK. `empty: true` means the query ran and matched no rows (not an error) |
+| 400 | Query failed to execute after all repair attempts |
+| 401 | Missing or invalid key |
+| 403 | Query rejected by the validator after all repair attempts |
+| 422 | Question cannot be answered with the role's tables, or invalid input |
+| 502 | **Only** Ollama problems: unreachable, timed out, model not pulled |
+| 500 | A genuine bug (logged with traceback; never reported as a model outage) |
 
-```
-curl -X POST http://localhost:8000/ask \
-  -H "X-API-Key: demo-sales-key" \
-  -H "Content-Type: application/json" \
-  -d '{"question": "Top 5 customers by total spending"}'
-```
+## Development
 
-Status codes: `401` invalid key, `403` query rejected by the validator, `422` question cannot be answered with the allowed tables, `400` SQL execution error, `502` the model is unreachable.
-
-## Tests
-
-```
-pytest
-```
-
-The tests cover the validator (allowed queries, forbidden tables, writes, multiple statements, system tables, dangerous functions) and the execution layer (read-only enforcement, authorizer, row limit). The execution tests bypass the validator on purpose to prove the database layer blocks unsafe queries by itself.
-
-## Project structure
-
-```
-secure-text-to-sql/
-  app/
-    main.py          API endpoints and request flow
-    auth.py          API key authentication, role lookup
-    llm.py           Question to SQL through Ollama
-    validator.py     SQL validation (core security layer)
-    db.py            Read-only execution, authorizer, limits
-    audit.py         JSON lines audit log
-    config.py        Settings from environment variables
-    static/
-      index.html     Minimal web interface
-  config/
-    access.yaml      Roles, tables and users
-  scripts/
-    create_demo_db.py  Generates the demo database
-  tests/
-    test_validator.py
-    test_db.py
-  requirements.txt
-  .env.example
-  LICENSE
+```bash
+uv run pytest -q
+uv run ruff check . && uv run ruff format --check .
 ```
 
-## Known limits
+Tests (LLM mocked) cover the validator, the database layer independently, auth, session isolation, the full `/ask` flow (every status code, repair loop, empty results, follow-ups, column rules, DoS attempts) and the evaluation scoring.
 
-- The model can still generate a wrong query. Security guarantees what a query can access, not that the answer is correct.
-- Access control is at table level. Column-level or row-level rules (for example, hiding a salary column) are not implemented.
-- API keys are stored in plain text in a config file. This is acceptable for a demo only.
-- SQLite is used for simplicity. For PostgreSQL or MySQL, the same design applies, but the authorizer layer must be replaced by a database role with SELECT grants on the allowed tables.
+## Troubleshooting
 
-## Possible extensions
+- **502 "language model is unavailable"**: Ollama is not running (check the tray icon or run `ollama serve`) or the model is not pulled (`ollama pull <model>`). Other failures return their own status, so a 502 means exactly this.
+- **Slow first query**: the 7B model needs about 5-6 GB RAM/VRAM and loads on first use. On a weak laptop set `OLLAMA_MODEL=qwen2.5-coder:3b` in `.env`.
+- **Timeouts on slow hardware**: raise `LLM_TIMEOUT_SECONDS`.
 
-- Column-level permissions in `access.yaml`
-- PostgreSQL support with a dedicated read-only database role
-- Per-user rate limiting
-- A small evaluation set of questions with expected SQL to compare models
+## Known limitations
+
+- SQLite only. A PostgreSQL port would use a read-only role plus the same validator and column rules.
+- Session history is in memory (single process, lost on restart).
+- The model can still produce a wrong but valid query; the evaluation quantifies this, it does not eliminate it.
+- The 51-question gold set targets the demo schema; small-n confidence intervals are wide.
 
 ## License
 
-Copyright (c) 2026 Lyna Mbarky. All rights reserved. See the `LICENSE` file. No use, copy or redistribution without written permission.
+MIT. Free to use, modify and distribute, **with credit to Lyna Mbarky** (keep the copyright notice in `LICENSE`).

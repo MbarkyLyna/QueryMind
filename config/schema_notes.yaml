@@ -1,0 +1,27 @@
+# Human knowledge the schema alone cannot give the model.
+# Only notes for tables/columns a role may see are ever shown to that role.
+tables:
+  customers: one row per customer
+  products: catalogue; one row per product
+  orders: one row per order (header)
+  order_items: order lines; one row per product in an order
+  employees: internal staff
+
+columns:
+  customers:
+    created_at: "date as text, format YYYY-MM-DD"
+    country: "full English country name"
+  products:
+    price: "unit price"
+  orders:
+    order_date: "date as text, format YYYY-MM-DD"
+    status: "order lifecycle state"
+  order_items:
+    quantity: "units of the product on this line"
+  employees:
+    salary: "monthly salary"
+
+business_rules:
+  - "Line revenue = order_items.quantity * products.price. Order revenue is the sum of its lines."
+  - "Dates are TEXT 'YYYY-MM-DD'. Use strftime('%Y', col), strftime('%m', col) for year / month."
+  - "Compare text literals with the exact spelling shown in the values lists."
