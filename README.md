@@ -9,9 +9,7 @@ Ask your database questions in plain language. A **local, open-source LLM** (Oll
 ## Results
 
 <!-- RESULTS:START -->
-_Not measured yet. Run the evaluation below and it fills this table in:_
-
-`uv run python -m querymind.evaluation --models qwen2.5-coder:3b qwen2.5-coder:7b --update-readme README.md`
+_No results recorded yet._
 <!-- RESULTS:END -->
 
 Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox, which proves the scoring is not broken and that the validator never changes a query's result. This runs in CI.
