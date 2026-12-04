@@ -45,24 +45,30 @@ Rules:
 # visible schema, so examples can never leak a table or column the role may not see.
 FEW_SHOT: tuple[tuple[str, str], ...] = (
     (
-        "How many orders does each customer have? Show the customer name and the count, highest first.",
-        "SELECT c.name, COUNT(o.id) AS order_count FROM customers c "
-        "JOIN orders o ON o.customer_id = c.id GROUP BY c.id, c.name ORDER BY order_count DESC",
+        "Average price of the products in each category.",
+        "SELECT category, AVG(price) AS avg_price FROM products GROUP BY category",
     ),
     (
-        "Total revenue per product category.",
-        "SELECT p.category, SUM(oi.quantity * p.price) AS revenue FROM order_items oi "
+        "Names of the two customers who signed up earliest.",
+        "SELECT name FROM customers ORDER BY created_at ASC LIMIT 2",
+    ),
+    (
+        "How many different customers have placed an order, per order status?",
+        "SELECT status, COUNT(DISTINCT customer_id) AS customers FROM orders GROUP BY status",
+    ),
+    (
+        "Customers who signed up in December 2024.",
+        "SELECT name FROM customers WHERE strftime('%Y-%m', created_at) = '2024-12'",
+    ),
+    (
+        "Average quantity per order line for each product category.",
+        "SELECT p.category, AVG(oi.quantity) AS avg_quantity FROM order_items oi "
         "JOIN products p ON p.id = oi.product_id GROUP BY p.category",
     ),
-    (
-        "Number of orders placed in March 2025.",
-        "SELECT COUNT(*) FROM orders WHERE strftime('%Y-%m', order_date) = '2025-03'",
-    ),
-    (
-        "Customers who have never placed an order.",
-        "SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders)",
-    ),
 )
+
+# Rule: no example may resemble a question in querymind/evaluation/questions.jsonl,
+# otherwise v2 is graded on questions it was shown (enforced by tests/test_prompts.py).
 
 VERSIONS = ("v1", "v2")
 

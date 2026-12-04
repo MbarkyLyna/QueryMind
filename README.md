@@ -8,22 +8,58 @@ Ask your database questions in plain language. A **local, open-source LLM** (Oll
 
 ## Results
 
+<!-- RESULTS:START -->
+_Measured 20261204 on 51 questions, execution accuracy (result sets compared, not SQL text). Raw per-question output: `eval_results/`._
 
-Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox, which proves the scoring is not broken and that the validator never changes a query's result. This runs in CI.
+| Model | Prompt | Repairs | Exec. accuracy (95% CI) | No-repair | Easy | Medium | Hard | s/question |
+|---|---|---|---|---|---|---|---|---|
+| qwen2.5-coder:1.5b | v1 | 0 | **63%** (32/51; 49%-75%) | 63% | 92% | 73% | 29% | 0.8 |
+| qwen2.5-coder:1.5b | v1 | 2 | **76%** (39/51; 63%-86%) | 63% | 92% | 91% | 47% | 0.8 |
+| qwen2.5-coder:1.5b | v2 | 0 | **75%** (38/51; 61%-84%) | 75% | 100% | 77% | 53% | 0.6 |
+| qwen2.5-coder:1.5b | v2 | 2 | **76%** (39/51; 63%-86%) | 75% | 100% | 82% | 53% | 1.0 |
+| qwen2.5-coder:7b | v1 | 0 | **92%** (47/51; 81%-97%) | 92% | 100% | 100% | 76% | 8.1 |
+| qwen2.5-coder:7b | v1 | 2 | **92%** (47/51; 81%-97%) | 92% | 100% | 100% | 76% | 7.6 |
+| qwen2.5-coder:7b | v2 | 0 | **90%** (46/51; 79%-96%) | 90% | 100% | 100% | 71% | 8.3 |
+| qwen2.5-coder:7b | v2 | 2 | **92%** (47/51; 81%-97%) | 90% | 100% | 100% | 76% | 8.4 |
+<!-- RESULTS:END -->
+
+### Findings
+
+Temperature 0, one local machine, identical questions across configurations (paired comparisons).
+
+- **Model size dominates.** qwen2.5-coder:7b (92%) answered 8 questions that the best 1.5B configuration (76%) missed, and none the other way (exact sign test p = 0.008), at roughly 10x the latency.
+- **Self-repair recovers errors, not wrong answers.** On the 1.5B model with prompt v1 it raised accuracy from 63% to 76% (7 questions recovered, none lost, p = 0.016). On the 7B model it changed nothing on v1 and recovered one question on v2: the model's remaining failures are valid, executing queries that return wrong results, which the loop never sees.
+- **Prompt v2 vs v1.** On the 1.5B model v2 raised accuracy from 63% to 75% without repair (8 questions gained, 2 lost, p = 0.11, not significant); with repair both reach 76%, so richer prompt context and repair address the same failure class on small models. On the 7B model v2 gave no gain (90% vs 92% without repair, both 92% with it).
+- **Ceiling.** Four questions (q36, q37, q45, q46) fail for the 7B model under every prompt and repair setting, and every one returns a wrong result without raising an error.
+- **Contamination guard.** An earlier v2 prompt contained few-shot examples that resembled gold questions and scored 94% on the 7B model. It was discarded. `tests/test_prompts.py` now fails if any example resembles a gold question.
+
+### Failure analysis
+
+| Question | Failure | Pattern |
+|---|---|---|
+| q36 average order lines per order | averaged `quantity` instead of counting lines | misread aggregate |
+| q37 average order value | averaged per order line instead of per order | average of per-group totals |
+| q46 employees above their department's average | `employees.department` inside a subquery over `employees` binds to the inner table, so the comparison is vacuous | shadowed correlated reference |
+
+### Validity
+
+51 questions on one demo schema, written by the author. Confidence intervals are about 12 points wide, so only the differences marked above are supported; the rest is within noise. The results describe this pipeline on this database, not accuracy on other schemas.
+
+Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox, which shows the scoring is sound and that the validator never changes a query's result. This runs in CI.
 
 ## Quick start
 
 Requires [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
 
 ```bash
-ollama pull qwen2.5-coder:7b          # weak laptop: qwen2.5-coder:3b
+ollama pull qwen2.5-coder:7b          # weak laptop: qwen2.5-coder:1.5b or 3b
 uv sync
 cp .env.example .env                  # Windows: copy .env.example .env
 uv run python scripts/create_demo_db.py
 uv run uvicorn querymind.main:app --reload
 ```
 
-Open http://127.0.0.1:8000 and enter an API key. No virtualenv activation is needed (`uv run` handles it), so PowerShell's `Activate.ps1` execution policy never comes up.
+Open http://127.0.0.1:8000 and enter an API key. No virtualenv activation is needed (`uv run` manages `.venv`), so PowerShell's `Activate.ps1` execution policy never comes up.
 
 Demo keys (public, for the demo only; replace before any real use):
 
@@ -36,20 +72,23 @@ Demo keys (public, for the demo only; replace before any real use):
 ## Evaluation
 
 ```bash
-# compare models x prompt versions x repair rounds, write raw results to eval_results/
+# compare models x prompt versions x repair rounds; raw results go to eval_results/
 uv run python -m querymind.evaluation \
-    --models qwen2.5-coder:3b qwen2.5-coder:7b \
+    --models qwen2.5-coder:1.5b qwen2.5-coder:7b \
     --prompts v1 v2 --repairs 0 2 \
     --update-readme README.md
+
+# inspect gold vs predicted SQL for chosen questions
+uv run python scripts/show_failures.py q36 q37 q46
 ```
 
 - **Gold set**: `querymind/evaluation/questions.jsonl`. 12 easy, 22 medium, 17 hard; tags for joins, aggregates, date logic, subqueries, set operations, empty results and 5 multi-turn follow-ups.
-- **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored; floats compared to 4 decimals.
+- **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored; floats are compared to 4 decimals.
 - **Outcome per question**: `correct`, `wrong_result`, `empty_wrong` (returned nothing, should have), `rejected`, `execution_error`, `cannot_answer`, `llm_error`.
-- **Also reported**: accuracy with zero repairs, questions rescued by the repair loop, mean attempts, seconds/question, 95% Wilson interval. With ~50 questions the interval is wide (about +/-12 points); differences smaller than that are noise.
-- `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` / `--limit` for quick runs.
+- **Also reported**: accuracy with zero repairs, questions rescued by the repair loop, mean attempts, seconds per question, 95% Wilson interval.
+- `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout.
 
-Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules (revenue = quantity x price), SQLite hints, few-shot examples and follow-up handling. Few-shot examples are shown to a role only if they validate against that role's visible schema, so they can never leak a hidden column.
+Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules (revenue = quantity x price), SQLite hints, few-shot examples and follow-up handling. Few-shot examples are shown to a role only if they validate against that role's visible schema, so they cannot leak a hidden column.
 
 ## How a question is answered
 
@@ -67,8 +106,8 @@ The API and the evaluation harness call the same `run_pipeline`, so the measured
 ## Security model
 
 1. **Prompt**: the model only sees tables and columns the role may read.
-2. **Validator** (sqlglot): exactly one `SELECT`/`UNION`; no write/DDL node anywhere; allowed tables only; no table-valued functions; no schema-qualified names; no CTE that shadows a real table; blocked functions (`load_extension`, `zeroblob`, `randomblob`, ...). Queries are qualified against the role's visible schema: `SELECT *` expands to allowed columns only, and any restricted or unknown column is rejected.
-3. **Database**: file opened `mode=ro`, `query_only`, a SQLite **authorizer** allowing reads only on whitelisted table+column pairs and denying dangerous functions, a timeout (also stops runaway recursive CTEs), row cap, per-value size cap (`SQLITE_LIMIT_LENGTH`) and total result-size cap.
+2. **Validator** (sqlglot): exactly one `SELECT`/`UNION`; no write or DDL node anywhere; allowed tables only; no table-valued functions; no schema-qualified names; no CTE that shadows a real table; blocked functions (`load_extension`, `zeroblob`, `randomblob`, ...). Queries are qualified against the role's visible schema: `SELECT *` expands to allowed columns only, and any restricted or unknown column is rejected.
+3. **Database**: file opened `mode=ro`, `query_only`, a SQLite **authorizer** allowing reads only on whitelisted table and column pairs and denying dangerous functions, a timeout (which also stops runaway recursive CTEs), a row cap, a per-value size cap (`SQLITE_LIMIT_LENGTH`) and a total result-size cap.
 4. **Access**: API keys stored as SHA-256 hashes, config loaded once.
 5. **Audit**: every request logged to `logs/audit.jsonl` (user, role, question, SQL, status, attempts).
 
@@ -110,6 +149,17 @@ Business hints for the model live in `config/schema_notes.yaml`.
 | 502 | **Only** Ollama problems: unreachable, timed out, model not pulled |
 | 500 | A genuine bug (logged with traceback; never reported as a model outage) |
 
+## Project layout
+
+```
+querymind/        app: main, pipeline, llm, prompts, validator, db, schema, auth, sessions, audit
+querymind/evaluation/   gold questions, metrics, runner (python -m querymind.evaluation)
+config/           access.yaml (roles, users), schema_notes.yaml (model hints)
+scripts/          create_demo_db.py, hash_key.py, show_failures.py
+tests/            112 tests, LLM mocked
+eval_results/     raw per-question evaluation output
+```
+
 ## Development
 
 ```bash
@@ -117,20 +167,21 @@ uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Tests (LLM mocked) cover the validator, the database layer independently, auth, session isolation, the full `/ask` flow (every status code, repair loop, empty results, follow-ups, column rules, DoS attempts) and the evaluation scoring.
+Tests (LLM mocked) cover the validator, the database layer independently, auth, session isolation, the full `/ask` flow (every status code, repair loop, empty results, follow-ups, column rules, DoS attempts), prompt contamination and the evaluation scoring.
 
 ## Troubleshooting
 
 - **502 "language model is unavailable"**: Ollama is not running (check the tray icon or run `ollama serve`) or the model is not pulled (`ollama pull <model>`). Other failures return their own status, so a 502 means exactly this.
-- **Slow first query**: the 7B model needs about 5-6 GB RAM/VRAM and loads on first use. On a weak laptop set `OLLAMA_MODEL=qwen2.5-coder:3b` in `.env`.
-- **Timeouts on slow hardware**: raise `LLM_TIMEOUT_SECONDS`.
+- **Slow first query**: the model loads into memory on first use; the 7B model needs about 5-6 GB RAM/VRAM. On a weak laptop set `OLLAMA_MODEL=qwen2.5-coder:1.5b` in `.env`.
+- **Timeouts on slow hardware**: raise `LLM_TIMEOUT_SECONDS` (API) or pass `--timeout` (evaluation).
 
 ## Known limitations
 
 - SQLite only. A PostgreSQL port would use a read-only role plus the same validator and column rules.
 - Session history is in memory (single process, lost on restart).
-- The model can still produce a wrong but valid query; the evaluation quantifies this, it does not eliminate it.
-- The 51-question gold set targets the demo schema; small-n confidence intervals are wide.
+- Wrong-but-valid queries are not detectable by the validator or the repair loop; the evaluation quantifies them.
+- No rate limiting, TLS or key rotation; the demo keys are public.
+- The gold set targets the demo schema only.
 
 ## License
 
