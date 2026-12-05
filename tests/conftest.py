@@ -1,4 +1,7 @@
+import os
 from pathlib import Path
+
+os.environ["STATE_DB"] = ""  # tests use in-memory state; tests/test_state.py covers the durable one
 
 import pytest
 from fastapi.testclient import TestClient
@@ -55,7 +58,7 @@ def _settings(monkeypatch, demo_db, tmp_path):
     monkeypatch.setattr(settings, "schema_notes", str(ROOT / "config/schema_notes.yaml"))
     monkeypatch.setattr(settings, "audit_log", str(tmp_path / "audit.jsonl"))
     monkeypatch.setattr(settings, "retry_on_empty", False)
-    sessions._data.clear()
+    sessions.clear_all()
     ask_limiter.clear()
     auth_failures.clear()
 

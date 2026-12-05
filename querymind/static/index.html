@@ -143,6 +143,28 @@ function render(question, d) {
   pre.textContent = d.sql;
   turn.appendChild(pre);
 
+  if ((d.explanation || []).length) {
+    const ex = document.createElement("details");
+    ex.className = "meta";
+    const sm = document.createElement("summary");
+    sm.textContent = "What this query does, in words";
+    ex.appendChild(sm);
+    const ul = document.createElement("ul");
+    d.explanation.forEach((line) => {
+      const li = document.createElement("li");
+      li.textContent = line;
+      ul.appendChild(li);
+    });
+    ex.appendChild(ul);
+    turn.appendChild(ex);
+  }
+  if ((d.row_filtered_tables || []).length) {
+    const rf = document.createElement("p");
+    rf.className = "muted meta";
+    rf.textContent = "Only the rows your role may see were used in: " + d.row_filtered_tables.join(", ") + ".";
+    turn.appendChild(rf);
+  }
+
   if (d.empty) {
     const p = document.createElement("p");
     p.textContent = d.message;

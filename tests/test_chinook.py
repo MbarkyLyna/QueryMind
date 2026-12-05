@@ -27,7 +27,7 @@ def admin(schema):
 
 def role(name, schema):
     cfg = parse_config(yaml.safe_load(open(CH.access_path, encoding="utf-8")))  # noqa: SIM115
-    user = next(u for _, _, u in cfg.users if u.role == name)
+    user = next(u for _, _, _, u in cfg.users if u.role == name)
     return resolve_access(user.spec, schema)
 
 

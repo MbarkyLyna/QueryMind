@@ -12,6 +12,7 @@ from pathlib import Path
 import yaml
 
 from querymind.engines import pg_role_name
+from querymind.rowsecurity import check_predicate, pg_policy_sql
 
 
 def connect(dsn: str):
@@ -104,6 +105,7 @@ def setup_roles(
     """Create one least-privilege role per QueryMind role plus the application login role."""
     data = yaml.safe_load(Path(access_yaml).read_text(encoding="utf-8"))
     created = []
+    policies: dict[str, dict[str, str]] = {}  # table -> pg role -> USING expression
     with connect(admin_dsn) as conn:
         existing = {
             r[0]
@@ -128,17 +130,36 @@ def setup_roles(
         # Resource ceilings that a role cannot raise itself (superuser-only settings).
         conn.execute(f"ALTER ROLE {_q(login_role)} SET temp_file_limit = '256MB'")
         conn.execute(f"ALTER ROLE {_q(login_role)} SET statement_timeout = '10s'")
+        conn.execute(f"ALTER ROLE {_q(login_role)} SET work_mem = '16MB'")
+        conn.execute(f"ALTER ROLE {_q(login_role)} SET idle_in_transaction_session_timeout = '15s'")
         if login_password:
             escaped = login_password.replace("'", "''")
             conn.execute(f"ALTER ROLE {_q(login_role)} PASSWORD '{escaped}'")
+        attr_types = _attr_types(data)
+        stale = conn.execute(  # policies from an earlier run: rebuilt below
+            "SELECT tablename, policyname FROM pg_policies "
+            "WHERE schemaname = 'public' AND policyname LIKE 'qm\\_%'"
+        ).fetchall()
+        for table, policy in stale:
+            conn.execute(f"DROP POLICY {_q(policy)} ON {_q(table)}")
+        filtered: set[str] = set()
         for role, spec in data["roles"].items():
             rname = pg_role_name(role)
             if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (rname,)).fetchone():
                 conn.execute(f"CREATE ROLE {_q(rname)} NOLOGIN")
             conn.execute(f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {_q(rname)}")
             conn.execute(f"GRANT USAGE ON SCHEMA public TO {_q(rname)}")
-            for table, cols in spec["tables"].items():
+            for table, rule in spec["tables"].items():
                 t = str(table).lower()
+                cols, where = rule, None
+                if isinstance(rule, dict):
+                    cols, where = rule.get("columns", "*"), rule.get("where")
+                if where:
+                    check_predicate(str(where), t)
+                    policies.setdefault(t, {})[rname] = pg_policy_sql(str(where), attr_types)
+                    filtered.add(t)
+                else:
+                    policies.setdefault(t, {}).setdefault(rname, "true")
                 if t not in existing:
                     print(f"warning: table {table} (role {role}) does not exist; skipped")
                     continue
@@ -151,5 +172,31 @@ def setup_roles(
                     )
             conn.execute(f"GRANT {_q(rname)} TO {_q(login_role)}")
             created.append(rname)
+        # Row-level security. Once a table has RLS enabled a role without a policy sees no rows,
+        # so every role that can read a filtered table gets a policy (`true` if unfiltered).
+        for table in {t for t, _ in stale} | filtered:
+            if table not in existing:
+                continue
+            if table in filtered:
+                conn.execute(f"ALTER TABLE {_q(table)} ENABLE ROW LEVEL SECURITY")
+                for rname, using in policies[table].items():
+                    conn.execute(
+                        f"CREATE POLICY {_q('qm_' + rname)} ON {_q(table)} FOR SELECT "
+                        f"TO {_q(rname)} USING ({using})"
+                    )
+            else:
+                conn.execute(f"ALTER TABLE {_q(table)} DISABLE ROW LEVEL SECURITY")
         conn.commit()
     return created
+
+
+def _attr_types(data: dict) -> dict[str, type]:
+    """Type of each user attribute (it decides the cast in the policy); users must agree."""
+    types: dict[str, type] = {}
+    for name, info in data["users"].items():
+        for attr, value in (info.get("attrs") or {}).items():
+            if not isinstance(value, bool | int | float | str):
+                raise ValueError(f"Attribute '{attr}' of {name} must be text, number or boolean.")
+            if types.setdefault(attr, type(value)) is not type(value):
+                raise ValueError(f"Attribute '{attr}' has different types across users.")
+    return types

@@ -32,6 +32,18 @@ class Settings:
     auth_fail_limit: int = int(os.getenv("AUTH_FAIL_LIMIT_PER_MINUTE", "10"))
     session_turns: int = int(os.getenv("SESSION_TURNS", "3"))
     audit_log: str = os.getenv("AUDIT_LOG", "logs/audit.jsonl")
+    # "production" refuses to start with the public demo keys. Anything else is development.
+    env: str = os.getenv("QUERYMIND_ENV", "development").strip().lower()
+    # Durable sessions and rate limits (shared by worker processes). Empty = in memory.
+    state_db: str = os.getenv("STATE_DB", "data/state.db")
+    # Schema retrieval: used only when the role's whole schema would exceed the budget.
+    schema_prompt_budget: int = int(os.getenv("SCHEMA_PROMPT_BUDGET_CHARS", "24000"))
+    retrieval_top_tables: int = int(os.getenv("RETRIEVAL_TOP_TABLES", "8"))
+    # Addresses of reverse proxies whose X-Forwarded-For is believed (comma-separated CIDRs).
+    trusted_proxies: str = os.getenv("TRUSTED_PROXIES", "")
+    # PostgreSQL: deepest chain of string-growing operations a query may stack (2**depth growth).
+    max_amplify_depth: int = int(os.getenv("MAX_AMPLIFY_DEPTH", "6"))
+    sample_value_max_chars: int = int(os.getenv("SAMPLE_VALUE_MAX_CHARS", "40"))
 
 
 settings = Settings()

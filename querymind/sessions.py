@@ -40,3 +40,18 @@ class SessionStore:
     def clear(self, user: str, session_id: str) -> None:
         with self._lock:
             self._data.pop((user, session_id), None)
+
+    def clear_all(self) -> None:
+        with self._lock:
+            self._data.clear()
+
+
+def make_session_store(max_turns: int):
+    """Durable store when STATE_DB is set (survives restarts, shared by workers), else memory."""
+    from querymind.config import settings
+
+    if settings.state_db:
+        from querymind.state import SqliteSessionStore, shared_db
+
+        return SqliteSessionStore(shared_db(settings.state_db), max_turns=max_turns)
+    return SessionStore(max_turns=max_turns)

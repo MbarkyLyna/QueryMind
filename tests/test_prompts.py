@@ -57,7 +57,7 @@ def _roles():
     for ds in DATASETS.values():
         cfg = parse_config(yaml.safe_load(open(ds.access_path, encoding="utf-8")))  # noqa: SIM115
         seen = set()
-        for _, _, user in cfg.users:
+        for _, _, _, user in cfg.users:
             if user.role not in seen:
                 seen.add(user.role)
                 yield pytest.param(ds.name, user, id=f"{ds.name}:{user.role}")

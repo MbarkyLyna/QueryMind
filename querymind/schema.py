@@ -5,6 +5,7 @@ prompt builder, the validator and the database authorizer, so the model, the
 validator and the engine can never disagree about what a role may see.
 """
 
+import re
 import sqlite3
 import time
 from collections.abc import Mapping
@@ -14,12 +15,59 @@ from pathlib import Path
 
 import yaml
 
+from querymind.config import settings
 from querymind.engines import dialect_of, is_postgres, pg_role_name
 
 Access = Mapping[str, frozenset[str]]  # lower-case table -> lower-case allowed columns
 
 SAMPLE_MAX_DISTINCT = 12
 _TEXT_HINTS = ("CHAR", "TEXT", "CLOB")  # SQLite text affinity (NVARCHAR, VARCHAR, ...)
+
+
+# Columns whose values are personal or secret are never read for value hints at all.
+_SENSITIVE = re.compile(
+    r"(e?mail|phone|fax|addr|street|postal|zip|ssn|passport|passw|secret|token|api_?key|iban"
+    r"|card|salary|birth|dob|ip_?address)",
+    re.IGNORECASE,
+)
+# Values are data, never instructions. A value that could end the `--` comment line it is printed
+# in, or that reads like an instruction to the model, is not shown.
+_UNSAFE_CHARS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029`<>{}\\]")
+_STRONG_INJECTION = re.compile(
+    r"(ignore|disregard|forget|override)\b.{0,30}\b(previous|above|prior|earlier|all|instruction|rule)"
+    r"|system prompt|you are\b|you must\b|you should\b|as an? (ai|assistant)\b"
+    r"|\b(cannot_answer|select\s.+\sfrom|drop\s+table|delete\s+from|union\s+select)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+_IMPERATIVE = re.compile(
+    r"\b(ignore|disregard|forget|output|respond|reply|answer|write|return|always|never|instead)\b",
+    re.IGNORECASE,
+)
+
+
+def clean_sample(value: object, max_chars: int | None = None) -> str | None:
+    """A sample value safe to print in the prompt, or None if it must not be shown."""
+    text = str(value).strip()
+    limit = settings.sample_value_max_chars if max_chars is None else max_chars
+    if not text or len(text) > limit or _UNSAFE_CHARS.search(text):
+        return None
+    if _STRONG_INJECTION.search(text):
+        return None
+    if len(text.split()) >= 3 and _IMPERATIVE.search(text):
+        return None
+    return text
+
+
+def sanitize_samples(values) -> tuple[str, ...] | None:
+    """All-or-nothing: a list with a value missing would look exhaustive and mislead the model."""
+    cleaned = [clean_sample(v) for v in values]
+    if any(c is None for c in cleaned):
+        return None
+    return tuple(sorted(cleaned))  # type: ignore[arg-type]
+
+
+def is_sensitive_column(name: str) -> bool:
+    return bool(_SENSITIVE.search(name))
 
 
 @dataclass(frozen=True)
@@ -64,6 +112,8 @@ def _load(db_path: str, mtime: float) -> DbSchema:
             for col in cols:
                 if not any(h in col.type for h in _TEXT_HINTS) or col.pk:
                     continue
+                if is_sensitive_column(col.name):
+                    continue
                 vals = [
                     r[0]
                     for r in conn.execute(
@@ -72,8 +122,8 @@ def _load(db_path: str, mtime: float) -> DbSchema:
                     )
                 ]
                 # Only low-cardinality columns are useful as value hints (status, country...).
-                if 0 < len(vals) <= SAMPLE_MAX_DISTINCT:
-                    samples[(tname, col.name)] = tuple(sorted(str(v) for v in vals))
+                if 0 < len(vals) <= SAMPLE_MAX_DISTINCT and (safe := sanitize_samples(vals)):
+                    samples[(tname, col.name)] = safe
         return DbSchema(tables, ddl, samples, dialect_of(db_path))
     finally:
         conn.close()
@@ -122,6 +172,8 @@ def _load_pg(dsn: str) -> DbSchema:
                 for col in cols:
                     if col.pk or not any(h in col.type for h in _TEXT_HINTS):
                         continue
+                    if is_sensitive_column(col.name):
+                        continue
                     vals = [
                         r[0]
                         for r in conn.execute(
@@ -129,8 +181,8 @@ def _load_pg(dsn: str) -> DbSchema:
                             f'WHERE "{col.name}" IS NOT NULL LIMIT {SAMPLE_MAX_DISTINCT + 1}'
                         )
                     ]
-                    if 0 < len(vals) <= SAMPLE_MAX_DISTINCT:
-                        samples[(table, col.name)] = tuple(sorted(str(v) for v in vals))
+                    if 0 < len(vals) <= SAMPLE_MAX_DISTINCT and (safe := sanitize_samples(vals)):
+                        samples[(table, col.name)] = safe
         except Exception:  # no admin role configured: the prompt simply has no value hints
             samples = {}
         conn.rollback()
@@ -178,9 +230,24 @@ def _lower_keys(notes: dict) -> dict:
     return out
 
 
-def render_schema(schema: DbSchema, access: Access, notes_path: str | None, detailed: bool) -> str:
-    """Render only what `access` allows. detailed=False is the bare DDL-style baseline."""
+def render_schema(
+    schema: DbSchema,
+    access: Access,
+    notes_path: str | None,
+    detailed: bool,
+    row_filtered: frozenset[str] = frozenset(),
+) -> str:
+    """Render only what `access` allows. detailed=False is the bare DDL-style baseline.
+
+    Value hints are read across the whole table, so on a table the role sees only some rows of
+    (`row_filtered`) they would reveal values from rows it may not read: they are left out.
+    Columns listed under `no_samples:` in the notes file are left out too."""
     notes = _lower_keys(load_notes(notes_path)) if (detailed and notes_path) else {}
+    no_samples = {
+        (str(t).lower(), str(c).lower())
+        for t, cols in (notes.get("no_samples") or {}).items()
+        for c in cols or []
+    }
     blocks = []
     for table in sorted(access):
         allowed = access[table]
@@ -204,7 +271,11 @@ def render_schema(schema: DbSchema, access: Access, notes_path: str | None, deta
             extras = []
             if note := col_notes.get(c.name):
                 extras.append(note)
-            if vals := schema.samples.get((table, c.name)):
+            if (
+                table not in row_filtered
+                and (table, c.name) not in no_samples
+                and (vals := schema.samples.get((table, c.name)))
+            ):
                 extras.append("values: " + ", ".join(vals))
             if extras:
                 line += "  -- " + "; ".join(extras)

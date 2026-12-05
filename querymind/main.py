@@ -6,19 +6,21 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from querymind.audit import log_event
-from querymind.auth import User, get_current_user
+from querymind.auth import User, config_problem, get_current_user, startup_checks
 from querymind.config import settings
+from querymind.explain import explain_sql
 from querymind.llm import CannotAnswer, ChatBackend, LLMUnavailable, OllamaBackend
 from querymind.pipeline import PipelineConfig, PipelineError, run_pipeline
-from querymind.ratelimit import RateLimiter
+from querymind.ratelimit import make_limiter
 from querymind.schema import load_schema, resolve_access
-from querymind.sessions import SESSION_ID, SessionStore
+from querymind.sessions import SESSION_ID, make_session_store
 
 log = logging.getLogger("querymind")
 
 app = FastAPI(title="QueryMind")
-sessions = SessionStore(max_turns=settings.session_turns)
-ask_limiter = RateLimiter(settings.rate_limit_per_minute)
+sessions = make_session_store(settings.session_turns)
+ask_limiter = make_limiter("ask", settings.rate_limit_per_minute)
+startup_checks()  # production refuses the public demo keys; development only warns
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -38,6 +40,12 @@ def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/health")
+def health():
+    problem = config_problem(settings.access_config)
+    return {"status": "degraded" if problem else "ok", "access_config_error": problem}
+
+
 @app.get("/me")
 def me(user: User = Depends(get_current_user)):
     access = resolve_access(user.spec, load_schema(settings.db_path))
@@ -46,6 +54,7 @@ def me(user: User = Depends(get_current_user)):
         "role": user.role,
         "tables": sorted(access),
         "columns": {t: sorted(c) for t, c in sorted(access.items())},
+        "row_filtered_tables": sorted(user.filters),
     }
 
 
@@ -72,7 +81,13 @@ async def ask(
         access = resolve_access(user.spec, load_schema(settings.db_path))
         history = sessions.get(user.name, body.session_id)
         result = await run_pipeline(
-            body.question, access, backend, PipelineConfig.from_settings(), history, user.role
+            body.question,
+            access,
+            backend,
+            PipelineConfig.from_settings(),
+            history,
+            user.role,
+            user.policy,
         )
         sql, attempts = result.sql, len(result.attempts)
 
@@ -110,6 +125,8 @@ async def ask(
         "empty": result.empty,
         "attempts": attempts,
         "warnings": result.warnings,
+        "explanation": explain_sql(result.sql, load_schema(settings.db_path).dialect),
+        "row_filtered_tables": result.filtered_tables,
         "confidence": result.confidence,
         "low_confidence": result.low_confidence,
         "message": "The query ran correctly but no rows matched." if result.empty else None,

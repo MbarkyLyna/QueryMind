@@ -17,9 +17,14 @@ class RateLimiter:
             return None
         now = time.monotonic()
         with self._lock:
-            hits = self._hits[key]
+            hits = self._hits.get(key)
+            if hits is None:
+                return None
             while hits and now - hits[0] > self.window:
                 hits.popleft()
+            if not hits:
+                del self._hits[key]  # a key that went quiet must not stay in memory forever
+                return None
             if len(hits) >= self.limit:
                 return max(1, int(self.window - (now - hits[0])) + 1)
         return None
@@ -31,3 +36,14 @@ class RateLimiter:
     def clear(self) -> None:
         with self._lock:
             self._hits.clear()
+
+
+def make_limiter(scope: str, limit: int):
+    """Durable limiter (shared by workers, survives restarts) when STATE_DB is set, else memory."""
+    from querymind.config import settings
+
+    if settings.state_db:
+        from querymind.state import SqliteRateLimiter, shared_db
+
+        return SqliteRateLimiter(shared_db(settings.state_db), scope, limit)
+    return RateLimiter(limit)

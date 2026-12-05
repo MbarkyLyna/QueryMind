@@ -7,8 +7,10 @@ Even if the validator had a bug, the connection itself is:
   - limited in time, in rows, in size per value and in total result size
 """
 
+import re
 import sqlite3
 import time
+from collections.abc import Mapping
 from decimal import Decimal
 
 from querymind.config import settings
@@ -66,9 +68,11 @@ def execute_readonly(
     max_value_bytes: int | None = None,
     max_result_bytes: int | None = None,
     role: str | None = None,
+    attrs: Mapping[str, str] | None = None,
 ) -> dict:
     """Run a validated SELECT in the sandbox. `role` is required for PostgreSQL, where the
-    database itself enforces that role's table and column privileges."""
+    database itself enforces that role's table and column privileges. `attrs` (PostgreSQL:
+    `qm.<name>` -> value) are the user's attributes that the role's row-level policies read."""
     db_path = db_path or settings.db_path
     max_rows = max_rows or settings.max_rows
     timeout = timeout or settings.query_timeout
@@ -77,7 +81,7 @@ def execute_readonly(
     if is_postgres(db_path):
         if not role:
             raise ValueError("A role is required to query PostgreSQL.")
-        return _execute_postgres(sql, db_path, role, max_rows, timeout, max_result_bytes)
+        return _execute_postgres(sql, db_path, role, max_rows, timeout, max_result_bytes, attrs)
 
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
@@ -123,8 +127,17 @@ def _pg_value(value):
     return str(value)  # dates, timestamps, intervals, UUIDs ...
 
 
+_SETTING_NAME = re.compile(r"^qm\.[A-Za-z_]\w*$")
+
+
 def _execute_postgres(
-    sql: str, dsn: str, role: str, max_rows: int, timeout: float, max_result_bytes: int
+    sql: str,
+    dsn: str,
+    role: str,
+    max_rows: int,
+    timeout: float,
+    max_result_bytes: int,
+    attrs: Mapping[str, str] | None = None,
 ) -> dict:
     import psycopg
     from psycopg import sql as pgsql
@@ -137,6 +150,10 @@ def _execute_postgres(
         conn.execute(pgsql.SQL("SET LOCAL ROLE {}").format(pgsql.Identifier(pg_role_name(role))))
         conn.execute(f"SET LOCAL statement_timeout = {int(timeout * 1000)}")
         conn.execute("SET LOCAL lock_timeout = 1000")
+        for name, value in (attrs or {}).items():  # read by the role's row-level-security policies
+            if not _SETTING_NAME.match(name):
+                raise ValueError(f"Invalid setting name {name!r}.")
+            conn.execute("SELECT set_config(%s, %s, true)", (name, str(value)))
         try:
             with conn.cursor(name="querymind") as cur:  # server-side: rows are streamed, not loaded
                 cur.execute(sql)

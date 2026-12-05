@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from querymind.config import settings
-from querymind.datasets import DATASETS
+from querymind.datasets import DATASETS, from_dir
 from querymind.db import ExecutionError, execute_readonly
 from querymind.dialects import to_dialect
 from querymind.engines import is_postgres
@@ -189,7 +189,7 @@ def update_readme(path: Path, table: str, meta: str, dataset: str = "demo") -> b
 
 
 async def main_async(args) -> None:
-    ds = DATASETS[args.dataset]
+    ds = from_dir(args.dataset_dir) if args.dataset_dir else DATASETS[args.dataset]
     db_path = args.db or ds.db_path
     label_name = ds.name + ("-pg" if is_postgres(db_path) else "")
     questions = load_questions(ds.questions_path)
@@ -208,7 +208,7 @@ async def main_async(args) -> None:
             for repairs in args.repairs:
                 cfg = PipelineConfig(
                     db_path=db_path,
-                    notes_path=ds.notes_path,
+                    notes_path=ds.notes_path or None,
                     prompt_version=prompt,
                     max_repairs=repairs,
                     retry_on_empty=args.empty_retry,
@@ -267,8 +267,24 @@ def main() -> None:
     p.add_argument("--difficulty", choices=["easy", "medium", "hard"])
     p.add_argument("--limit", type=int)
     p.add_argument("--dataset", choices=sorted(DATASETS), default="demo")
+    p.add_argument(
+        "--dataset-dir", help="run a dataset directory (see querymind.datasets.from_dir)"
+    )
+    p.add_argument(
+        "--import-benchmark", metavar="JSON", help="convert a Spider/BIRD file, then exit"
+    )
+    p.add_argument("--benchmark-db", help="its SQLite database (with --import-benchmark)")
+    p.add_argument("--into", help="output directory (with --import-benchmark)")
     p.add_argument("--db", default=None, help="override the dataset database file")
     p.add_argument("--timeout", type=float, default=120)
     p.add_argument("--out", default="eval_results")
     p.add_argument("--update-readme", metavar="README.md")
-    asyncio.run(main_async(p.parse_args()))
+    args = p.parse_args()
+    if args.import_benchmark:
+        if not (args.benchmark_db and args.into):
+            raise SystemExit("--import-benchmark needs --benchmark-db and --into")
+        from querymind.evaluation.external import import_benchmark
+
+        n = import_benchmark(args.import_benchmark, args.benchmark_db, args.into, limit=args.limit)
+        raise SystemExit(f"Imported {n} questions into {args.into}")
+    asyncio.run(main_async(args))

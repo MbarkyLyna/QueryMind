@@ -72,6 +72,7 @@ def build_context(
     access: Access,
     notes_path: str | None,
     example_ok,  # callable(sql) -> bool
+    row_filtered: frozenset[str] = frozenset(),
 ) -> PromptContext:
     if version not in VERSIONS:
         raise ValueError(f"Unknown prompt version '{version}'. Choose from {VERSIONS}.")
@@ -91,7 +92,9 @@ def build_context(
     if shots:
         examples = "\nExamples:\n" + "\n".join(f"Q: {q}\nSQL: {s}\n" for q, s in shots)
     return PromptContext(
-        render_schema(schema, access, notes_path, detailed=True), examples, schema.dialect
+        render_schema(schema, access, notes_path, detailed=True, row_filtered=row_filtered),
+        examples,
+        schema.dialect,
     )
 
 

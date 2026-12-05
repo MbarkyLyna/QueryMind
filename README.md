@@ -200,8 +200,9 @@ Business hints for the model live in `schema_notes.yaml` (table and column descr
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /ask` `{question, session_id?}` | Header `X-API-Key`. Returns `sql, columns, rows, truncated, empty, attempts, warnings, confidence, low_confidence, message` |
-| `GET /me` | User, role, visible tables and columns |
+| `POST /ask` `{question, session_id?}` | Header `X-API-Key`. Returns `sql, explanation, columns, rows, truncated, empty, attempts, warnings, row_filtered_tables, confidence, low_confidence, message` |
+| `GET /me` | User, role, visible tables and columns, row-filtered tables |
+| `GET /health` | `ok`, or `degraded` if the access file on disk is invalid |
 | `DELETE /session/{id}` | Forget a conversation |
 
 `session_id` (8-64 chars `[A-Za-z0-9_-]`) enables follow-ups ("now only France"); the last 3 turns are kept in memory per user.
@@ -231,7 +232,7 @@ querymind.example.com {
 uv run uvicorn querymind.main:app --host 127.0.0.1 --port 8000
 ```
 
-Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), use a database account that can only read, and keep `.env` and `logs/` out of version control. Sessions and rate limits are in memory, so run a single worker.
+Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), use a database account that can only read, and keep `.env` and `logs/` out of version control. Set `QUERYMIND_ENV=production` and `TRUSTED_PROXIES=127.0.0.1/32`. Sessions and rate limits live in `STATE_DB`, so several workers on one host are fine.
 
 ## Project layout
 
@@ -265,15 +266,36 @@ Tests cover the validator for both dialects, the database layer independently (S
 - **Timeouts on slow hardware**: raise `LLM_TIMEOUT_SECONDS` (API) or pass `--timeout` (evaluation).
 - **PostgreSQL "permission denied"**: re-run `scripts/pg_setup_roles.py` after changing the access file or loading new tables.
 
-## Known limitations
+## Limits
 
-- The whole visible schema goes into every prompt, so very large schemas need schema retrieval first (not implemented).
-- No row-level security; access is per table and column.
-- No check can prove an answer correct. The shape guard and self-consistency catch a subset of wrong-but-valid queries; the rest are only visible through the SQL shown with each answer.
-- PostgreSQL has no per-value memory cap like SQLite's; the validator blocks the known amplifiers and the setup adds temp-file and timeout ceilings, but a resource-limited database server is still advised.
-- Sessions, rate limits and the schema cache are in memory (single process, lost on restart). No key rotation. The demo keys are public.
-- Sample values from the database are placed in the prompt, so text stored in low-cardinality columns reaches the model; the validator and database layers bound what an injected instruction could do, but it is not filtered.
-- Gold sets are author-written and small; results do not transfer to other schemas without re-measuring.
+Each earlier limitation, what was done, and what remains. Anything marked **not removable** is a property of the problem, not a missing feature.
+
+| Limitation | Now | What remains |
+|---|---|---|
+| Whole schema in every prompt | `querymind/retrieval.py`: when the role's schema exceeds `SCHEMA_PROMPT_BUDGET_CHARS`, tables are ranked (BM25 over names split at snake/CamelCase, notes, value hints), completed with FK parents and bridge tables, and always include tables used earlier in the conversation. If the model names something it was not shown, the retry sees more. Schemas under the budget (both shipped datasets) are rendered exactly as before. | Not measured on a large schema: no gold set exists for one here. Run `--import-benchmark` on a big database before trusting recall. |
+| No row-level security | `where:` per role and table in `access.yaml`, with per-user `attrs`. SQLite: every reference to a filtered table is wrapped in its predicate. PostgreSQL: native policies created by `pg_setup_roles.py`. Value hints are suppressed on filtered tables so they cannot leak other rows. | Predicate columns are readable by the SQLite engine layer even when the role cannot select them (the validator still forbids naming them). The PostgreSQL policy path is written but **was not run** against a server here; CI runs it only if you add tests (see below). |
+| No check proves an answer correct | **Not removable.** Added: every answer now carries a plain-language reading of the SQL built from the syntax tree (`explanation`), shown in the UI, so people who do not read SQL can compare it with the question. | Wrong-but-valid queries still exist. The shape guard, self-consistency and the explanation reduce how many get through unnoticed; none eliminates them. |
+| PostgreSQL has no per-value memory cap | Validator measures stacked string growth through CTEs and subqueries (`growth_bits`, limit `MAX_AMPLIFY_DEPTH`), blocks `format`, caps query length. `deploy/postgres/docker-compose.yml` puts a hard memory, CPU and process ceiling on the server; roles get `work_mem` and idle timeouts. | Still no cap inside PostgreSQL itself: the container limit is what guarantees it. Row explosion (cross joins) is bounded by timeouts, not prevented. |
+| Sessions, rate limits in memory; no key rotation; public demo keys | `STATE_DB` (default `data/state.db`): durable, shared by worker processes on one host. Keys: several per user with `not_before`, `expires`, `revoked`; the file hot-reloads and a broken edit keeps the last good config (`/health` shows it). `QUERYMIND_ENV=production` refuses to start with the demo keys. `scripts/new_key.py` makes keys. Behind a proxy the failed-key throttle now uses the real client address (`TRUSTED_PROXIES`); before, one attacker could lock out every user. | Several *hosts* need a shared database instead of the state file. The schema cache is derived data and rebuilds on demand. |
+| Sample values reach the prompt | Value hints from personal-looking columns (email, phone, address...) are never read; any value that is long, contains control characters or reads like an instruction removes that whole column's hints; `no_samples:` in the notes file opts columns out. | **Not removable:** text in other columns can still reach the model, and a model can be steered by text. What bounds the damage is the validator and the database privileges, not the filter. |
+| Gold sets author-written and small | Not changed on purpose: adding questions would invalidate the measured tables. Instead `python -m querymind.evaluation --import-benchmark` converts Spider/BIRD files, `--dataset-dir` runs any directory, and `scripts/harvest_gold.py` lists real questions from the audit log for a human to label. | **Not removable by code:** the numbers above are still author-written and 95% intervals are about 12 points wide. Chinook and PostgreSQL results are still unrecorded. |
+
+New access-file syntax:
+
+```yaml
+roles:
+  regional:
+    tables:
+      customers: {columns: [id, name], where: "country = :country"}
+      orders: "*"
+users:
+  dave:
+    role: regional
+    attrs: {country: France}
+    keys:
+      - {sha256: "<old>", expires: "2027-02-01"}
+      - {sha256: "<new>", label: "2027-01"}
+```
 
 ## License and credits
 
