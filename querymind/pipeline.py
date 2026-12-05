@@ -101,6 +101,7 @@ async def run_pipeline(
     backend: ChatBackend,
     cfg: PipelineConfig,
     history: Sequence[tuple[str, str]] = (),
+    role: str | None = None,
 ) -> PipelineResult:
     schema = load_schema(cfg.db_path)
 
@@ -130,7 +131,9 @@ async def run_pipeline(
 
     async def run_once(raw_sql: str) -> dict:
         safe_sql = validate_sql(raw_sql, access, schema)
-        out = await asyncio.to_thread(execute_readonly, safe_sql, access, cfg.db_path, cfg.max_rows)
+        out = await asyncio.to_thread(
+            execute_readonly, safe_sql, access, cfg.db_path, cfg.max_rows, role=role
+        )
         out["sql"] = safe_sql
         return out
 

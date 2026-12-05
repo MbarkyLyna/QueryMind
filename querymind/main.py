@@ -72,7 +72,7 @@ async def ask(
         access = resolve_access(user.spec, load_schema(settings.db_path))
         history = sessions.get(user.name, body.session_id)
         result = await run_pipeline(
-            body.question, access, backend, PipelineConfig.from_settings(), history
+            body.question, access, backend, PipelineConfig.from_settings(), history, user.role
         )
         sql, attempts = result.sql, len(result.attempts)
 

@@ -9,8 +9,10 @@ Even if the validator had a bug, the connection itself is:
 
 import sqlite3
 import time
+from decimal import Decimal
 
 from querymind.config import settings
+from querymind.engines import is_postgres, pg_role_name
 from querymind.schema import Access
 
 # Kept here (not imported from the validator) so this layer has no sqlglot dependency.
@@ -63,12 +65,19 @@ def execute_readonly(
     timeout: float | None = None,
     max_value_bytes: int | None = None,
     max_result_bytes: int | None = None,
+    role: str | None = None,
 ) -> dict:
+    """Run a validated SELECT in the sandbox. `role` is required for PostgreSQL, where the
+    database itself enforces that role's table and column privileges."""
     db_path = db_path or settings.db_path
     max_rows = max_rows or settings.max_rows
     timeout = timeout or settings.query_timeout
     max_value_bytes = max_value_bytes or settings.max_value_bytes
     max_result_bytes = max_result_bytes or settings.max_result_bytes
+    if is_postgres(db_path):
+        if not role:
+            raise ValueError("A role is required to query PostgreSQL.")
+        return _execute_postgres(sql, db_path, role, max_rows, timeout, max_result_bytes)
 
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
@@ -100,3 +109,53 @@ def execute_readonly(
         "rows": [[_jsonable(v) for v in r] for r in raw[:max_rows]],
         "truncated": truncated,
     }
+
+
+def _pg_value(value):
+    if value is None or isinstance(value, bool | int | float | str):
+        return value
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, bytes | bytearray | memoryview):
+        return f"<blob {len(value)} bytes>"
+    if isinstance(value, list | tuple):
+        return [_pg_value(v) for v in value]
+    return str(value)  # dates, timestamps, intervals, UUIDs ...
+
+
+def _execute_postgres(
+    sql: str, dsn: str, role: str, max_rows: int, timeout: float, max_result_bytes: int
+) -> dict:
+    import psycopg
+    from psycopg import sql as pgsql
+
+    from querymind.pgtools import connect
+
+    conn = connect(dsn)
+    try:
+        conn.read_only = True  # the whole transaction is read-only
+        conn.execute(pgsql.SQL("SET LOCAL ROLE {}").format(pgsql.Identifier(pg_role_name(role))))
+        conn.execute(f"SET LOCAL statement_timeout = {int(timeout * 1000)}")
+        conn.execute("SET LOCAL lock_timeout = 1000")
+        try:
+            with conn.cursor(name="querymind") as cur:  # server-side: rows are streamed, not loaded
+                cur.execute(sql)
+                columns = [d.name for d in cur.description] if cur.description else []
+                raw = cur.fetchmany(max_rows + 1)
+        except psycopg.errors.QueryCanceled as exc:
+            raise ExecutionError(f"Query timed out after {timeout:g}s.") from exc
+        except psycopg.Error as exc:
+            first_line = (
+                str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+            )
+            raise ExecutionError(f"Execution failed: {first_line}") from exc
+    finally:
+        try:
+            conn.rollback()
+        finally:
+            conn.close()
+
+    rows = [[_pg_value(v) for v in r] for r in raw]
+    if sum(_size(v) for r in rows for v in r) > max_result_bytes:
+        raise ExecutionError("Result too large.")
+    return {"columns": columns, "rows": rows[:max_rows], "truncated": len(rows) > max_rows}

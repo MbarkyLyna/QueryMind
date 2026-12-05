@@ -21,7 +21,28 @@ columns:
   employees:
     salary: "monthly salary"
 
+# A rule with `tables:` is shown only to roles that can see all of those tables.
 business_rules:
-  - "Line revenue = order_items.quantity * products.price. Order revenue is the sum of its lines."
-  - "Dates are TEXT 'YYYY-MM-DD'. Use strftime('%Y', col), strftime('%m', col) for year / month."
+  - rule: "Line revenue = order_items.quantity * products.price. Order revenue is the sum of its lines."
+    tables: [order_items, products]
+  - rule: "Dates are TEXT 'YYYY-MM-DD'. Use strftime('%Y', col), strftime('%m', col) for year / month."
+    tables: [orders]
+    dialect: sqlite
+  - rule: "Dates are TEXT 'YYYY-MM-DD'. Cast with col::date and use EXTRACT(YEAR FROM col::date) or TO_CHAR(col::date, 'YYYY-MM')."
+    tables: [orders]
+    dialect: postgres
   - "Compare text literals with the exact spelling shown in the values lists."
+
+# Rule: no example may resemble a question in the dataset's questions.jsonl, otherwise the
+# prompt is graded on questions it was shown (enforced by tests/test_prompts.py).
+few_shot:
+  - question: "Average price of the products in each category."
+    sql: "SELECT category, AVG(price) AS avg_price FROM products GROUP BY category"
+  - question: "Names of the two customers who signed up earliest."
+    sql: "SELECT name FROM customers ORDER BY created_at ASC LIMIT 2"
+  - question: "How many different customers have placed an order, per order status?"
+    sql: "SELECT status, COUNT(DISTINCT customer_id) AS customers FROM orders GROUP BY status"
+  - question: "Customers who signed up in December 2024."
+    sql: "SELECT name FROM customers WHERE strftime('%Y-%m', created_at) = '2024-12'"
+  - question: "Average quantity per order line for each product category."
+    sql: "SELECT p.category, AVG(oi.quantity) AS avg_quantity FROM order_items oi JOIN products p ON p.id = oi.product_id GROUP BY p.category"

@@ -1,0 +1,155 @@
+"""PostgreSQL helpers: connection, SQLite -> PostgreSQL migration, and least-privilege roles.
+
+Column-level access is enforced *by the database*: each QueryMind role is a NOLOGIN PostgreSQL
+role holding `GRANT SELECT (allowed columns)`. The application logs in as a separate NOINHERIT
+role with no privileges of its own and switches (`SET LOCAL ROLE`) per request.
+"""
+
+import re
+import sqlite3
+from pathlib import Path
+
+import yaml
+
+from querymind.engines import pg_role_name
+
+
+def connect(dsn: str):
+    try:
+        import psycopg
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError(
+            "PostgreSQL support needs psycopg: run `uv sync --extra postgres`"
+        ) from exc
+    return psycopg.connect(dsn, connect_timeout=5)
+
+
+def _q(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def pg_type(declared: str) -> str:
+    d = (declared or "").upper().strip()
+    if "BIGINT" in d:
+        return "BIGINT"
+    if "INT" in d:
+        return "INTEGER"
+    if "DATETIME" in d or "TIMESTAMP" in d:
+        return "TIMESTAMP"
+    if d == "DATE":
+        return "DATE"
+    if m := re.match(r"(?:N?VARCHAR|N?CHAR|CHARACTER)\s*\((\d+)\)", d):
+        return f"VARCHAR({m.group(1)})"
+    if m := re.match(r"(?:NUMERIC|DECIMAL)\s*(\(\d+\s*,\s*\d+\))?", d):
+        return "NUMERIC" + (m.group(1) or "")
+    if any(k in d for k in ("REAL", "FLOA", "DOUB")):
+        return "DOUBLE PRECISION"
+    if "BLOB" in d:
+        return "BYTEA"
+    return "TEXT"
+
+
+def migrate_sqlite_to_postgres(sqlite_path: str, dsn: str, drop: bool = True) -> dict[str, int]:
+    """Copy every table (lower-cased names) with types, primary keys, foreign keys and data."""
+    src = sqlite3.connect(f"file:{sqlite_path}?mode=ro", uri=True)
+    names = [
+        r[0]
+        for r in src.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        )
+    ]
+    counts: dict[str, int] = {}
+    with connect(dsn) as conn:
+        for name in names:
+            cols = src.execute(f"PRAGMA table_info({_q(name)})").fetchall()
+            if drop:
+                conn.execute(f"DROP TABLE IF EXISTS {_q(name.lower())} CASCADE")
+            defs = [
+                f"{_q(c[1].lower())} {pg_type(c[2])}{' NOT NULL' if c[3] else ''}" for c in cols
+            ]
+            pks = [_q(c[1].lower()) for c in sorted((c for c in cols if c[5]), key=lambda c: c[5])]
+            if pks:
+                defs.append(f"PRIMARY KEY ({', '.join(pks)})")
+            conn.execute(f"CREATE TABLE {_q(name.lower())} ({', '.join(defs)})")
+            rows = src.execute(f"SELECT * FROM {_q(name)}").fetchall()
+            if rows:
+                marks = ", ".join(["%s"] * len(cols))
+                with conn.cursor() as cur:
+                    cur.executemany(f"INSERT INTO {_q(name.lower())} VALUES ({marks})", rows)
+            counts[name.lower()] = len(rows)
+        for name in names:  # foreign keys last, so load order does not matter
+            for fk in src.execute(f"PRAGMA foreign_key_list({_q(name)})").fetchall():
+                if fk[4] is None:
+                    continue
+                stmt = (
+                    f"ALTER TABLE {_q(name.lower())} ADD FOREIGN KEY ({_q(fk[3].lower())}) "
+                    f"REFERENCES {_q(fk[2].lower())} ({_q(fk[4].lower())})"
+                )
+                try:
+                    with conn.transaction():
+                        conn.execute(stmt)
+                except Exception as exc:  # orphaned legacy data: keep the table, skip the FK
+                    print(f"warning: skipped foreign key on {name}.{fk[3]}: {exc}")
+        conn.commit()
+    src.close()
+    return counts
+
+
+def setup_roles(
+    admin_dsn: str,
+    access_yaml: str,
+    login_role: str = "qm_app",
+    login_password: str | None = None,
+) -> list[str]:
+    """Create one least-privilege role per QueryMind role plus the application login role."""
+    data = yaml.safe_load(Path(access_yaml).read_text(encoding="utf-8"))
+    created = []
+    with connect(admin_dsn) as conn:
+        existing = {
+            r[0]
+            for r in conn.execute(
+                "SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = 'public' AND c.relkind IN ('r','p')"
+            )
+        }
+        existing_cols = {
+            (r[0], r[1])
+            for r in conn.execute(
+                "SELECT c.relname, a.attname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+                "WHERE n.nspname = 'public' AND c.relkind IN ('r','p')"
+            )
+        }
+        if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (login_role,)).fetchone():
+            conn.execute(f"CREATE ROLE {_q(login_role)} LOGIN NOINHERIT")
+        conn.execute(
+            f"ALTER ROLE {_q(login_role)} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE"
+        )
+        # Resource ceilings that a role cannot raise itself (superuser-only settings).
+        conn.execute(f"ALTER ROLE {_q(login_role)} SET temp_file_limit = '256MB'")
+        conn.execute(f"ALTER ROLE {_q(login_role)} SET statement_timeout = '10s'")
+        if login_password:
+            escaped = login_password.replace("'", "''")
+            conn.execute(f"ALTER ROLE {_q(login_role)} PASSWORD '{escaped}'")
+        for role, spec in data["roles"].items():
+            rname = pg_role_name(role)
+            if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (rname,)).fetchone():
+                conn.execute(f"CREATE ROLE {_q(rname)} NOLOGIN")
+            conn.execute(f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {_q(rname)}")
+            conn.execute(f"GRANT USAGE ON SCHEMA public TO {_q(rname)}")
+            for table, cols in spec["tables"].items():
+                t = str(table).lower()
+                if t not in existing:
+                    print(f"warning: table {table} (role {role}) does not exist; skipped")
+                    continue
+                if cols in ("*", None):
+                    conn.execute(f"GRANT SELECT ON TABLE {_q(t)} TO {_q(rname)}")
+                else:
+                    allowed = [str(c).lower() for c in cols if (t, str(c).lower()) in existing_cols]
+                    conn.execute(
+                        f"GRANT SELECT ({', '.join(_q(c) for c in allowed)}) ON {_q(t)} TO {_q(rname)}"
+                    )
+            conn.execute(f"GRANT {_q(rname)} TO {_q(login_role)}")
+            created.append(rname)
+        conn.commit()
+    return created

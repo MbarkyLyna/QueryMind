@@ -5,36 +5,84 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QueryMind</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
-  h1 { font-size: 1.4rem; margin-bottom: .2rem; }
-  label { display: block; margin-top: 1rem; font-weight: 600; }
-  input, textarea { width: 100%; padding: .5rem; font-size: 1rem; box-sizing: border-box; }
-  button { margin-top: 1rem; margin-right: .5rem; padding: .6rem 1.2rem; font-size: 1rem; cursor: pointer; }
-  pre { background: #f3f3f3; padding: .8rem; overflow-x: auto; }
-  table { border-collapse: collapse; margin-top: 1rem; width: 100%; }
-  th, td { border: 1px solid #ccc; padding: .35rem .6rem; text-align: left; font-size: .9rem; }
-  th { background: #f3f3f3; }
-  .error { color: #b00020; margin-top: 1rem; }
-  .muted { color: #666; font-size: .9rem; }
-  .table-wrap { overflow-x: auto; }
-  .warn { background: #fff4e5; border: 1px solid #f0b36a; padding: .5rem .8rem; margin-top: .8rem; }
-  .turn { border-top: 1px solid #ddd; margin-top: 1.5rem; padding-top: .5rem; }
+  :root {
+    --bg: #f4f6f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #dde3ea;
+    --brand: #0f2a4a; --brand-text: #ffffff; --accent: #1d4ed8; --accent-hover: #1e40af;
+    --code-bg: #0f172a; --code-text: #e2e8f0; --th-bg: #eef2f7; --row-alt: #f8fafc;
+    --warn-bg: #fff7e6; --warn-border: #f0b429; --warn-text: #7a4b00; --error: #b91c1c;
+    --pill-bg: #e8eef7; --pill-text: #1e3a5f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0b1220; --card: #131c2e; --text: #e5e9f0; --muted: #94a3b8; --border: #26334a;
+      --brand: #0a1730; --accent: #3b82f6; --accent-hover: #2563eb; --th-bg: #1a2640;
+      --row-alt: #162036; --warn-bg: #2b2210; --warn-border: #a67c1a; --warn-text: #f3d28a;
+      --error: #f87171; --pill-bg: #1c2a47; --pill-text: #bcd0f0;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5;
+         font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  header { background: var(--brand); color: var(--brand-text); padding: 1.1rem 1.5rem; }
+  header h1 { margin: 0; font-size: 1.35rem; font-weight: 650; letter-spacing: .2px; }
+  header p { margin: .15rem 0 0; font-size: .9rem; opacity: .8; }
+  main { max-width: 980px; margin: 1.5rem auto; padding: 0 1rem 3rem; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+          padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+  label { display: block; font-weight: 600; font-size: .85rem; margin: .9rem 0 .35rem; color: var(--muted); }
+  label:first-child { margin-top: 0; }
+  input, textarea { width: 100%; padding: .6rem .7rem; font: inherit; color: var(--text);
+                    background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  textarea { resize: vertical; }
+  .actions { margin-top: 1rem; display: flex; gap: .6rem; }
+  button { font: inherit; font-weight: 600; padding: .55rem 1.2rem; border-radius: 8px; cursor: pointer;
+           border: 1px solid var(--border); background: var(--card); color: var(--text); }
+  button:hover { background: var(--th-bg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-hover); }
+  button:disabled { opacity: .6; cursor: wait; }
+  .pill { display: inline-block; margin-top: .6rem; padding: .15rem .65rem; border-radius: 999px;
+          background: var(--pill-bg); color: var(--pill-text); font-size: .82rem; }
+  .pill:empty { display: none; }
+  .error { color: var(--error); margin-top: .8rem; font-weight: 500; }
+  .error:empty { display: none; }
+  .muted { color: var(--muted); font-size: .85rem; }
+  .turn-question { font-weight: 650; margin: 0 0 .6rem; }
+  pre { margin: 0; padding: .8rem 1rem; background: var(--code-bg); color: var(--code-text);
+        border-radius: 8px; overflow-x: auto; font: .85rem/1.5 "JetBrains Mono", Consolas, "SF Mono", Menlo, monospace; }
+  .table-wrap { overflow-x: auto; margin-top: .9rem; border: 1px solid var(--border); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  th, td { padding: .45rem .75rem; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--th-bg); font-weight: 600; white-space: nowrap; }
+  tbody tr:nth-child(even) td { background: var(--row-alt); }
+  tbody tr:last-child td { border-bottom: none; }
+  .warn { background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text);
+          border-radius: 8px; padding: .6rem .9rem; margin-top: .9rem; font-size: .9rem; }
+  .meta { margin: .7rem 0 0; }
 </style>
 </head>
 <body>
-<h1>QueryMind</h1>
-<div class="muted">Ask your database in plain language. Follow-ups like "now only France" work within a conversation.</div>
+<header>
+  <h1>QueryMind</h1>
+  <p>Ask your database in plain language. Follow-ups like "now only France" work within a conversation.</p>
+</header>
+<main>
+  <section class="card">
+    <label for="key">API key</label>
+    <input id="key" type="password" autocomplete="off" placeholder="Enter your API key">
+    <div id="who" class="pill"></div>
 
-<label for="key">API key</label>
-<input id="key" type="password" placeholder="demo-sales-key">
-<div id="who" class="muted"></div>
-
-<label for="q">Question</label>
-<textarea id="q" rows="3" placeholder="Top 5 customers by total spending"></textarea>
-<button id="go">Ask</button><button id="new" type="button">New conversation</button>
-
-<div id="error" class="error"></div>
-<div id="out"></div>
+    <label for="q">Question</label>
+    <textarea id="q" rows="3" placeholder="e.g. Top 5 customers by total spending"></textarea>
+    <div class="actions">
+      <button id="go" class="primary">Ask</button>
+      <button id="new" type="button">New conversation</button>
+    </div>
+    <div id="error" class="error"></div>
+  </section>
+  <div id="out"></div>
+</main>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -43,10 +91,11 @@ let sessionId = newSession();
 
 $("key").addEventListener("change", async () => {
   $("who").textContent = "";
+  if (!$("key").value) return;
   const r = await fetch("/me", { headers: { "X-API-Key": $("key").value } });
   if (r.ok) {
     const d = await r.json();
-    $("who").textContent = "Signed in as " + d.user + " (" + d.role + "). Tables: " + d.tables.join(", ");
+    $("who").textContent = d.user + " (" + d.role + ") - tables: " + d.tables.join(", ");
   } else {
     $("who").textContent = "Invalid API key.";
   }
@@ -84,8 +133,9 @@ $("go").addEventListener("click", async () => {
 
 function render(question, d) {
   const turn = document.createElement("div");
-  turn.className = "turn";
-  const h = document.createElement("strong");
+  turn.className = "card";
+  const h = document.createElement("p");
+  h.className = "turn-question";
   h.textContent = question;
   turn.appendChild(h);
 
@@ -124,7 +174,7 @@ function render(question, d) {
   });
 
   const note = document.createElement("p");
-  note.className = "muted";
+  note.className = "muted meta";
   note.textContent = d.rows.length + " row(s)" + (d.truncated ? " (truncated)" : "") +
     (d.attempts > 1 ? " - " + d.attempts + " attempts (self-repaired)" : "");
   turn.appendChild(note);

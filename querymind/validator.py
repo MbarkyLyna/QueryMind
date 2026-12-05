@@ -39,10 +39,23 @@ FORBIDDEN_NODES = (
     exp.Command,
 )
 
-# zeroblob / randomblob allocate arbitrary memory in a single call (DoS).
+# Functions that read files, run arbitrary SQL text, change session state, sleep, or allocate
+# arbitrary memory in one call. (zeroblob / repeat / lpad can build a gigabyte value.)
 BLOCKED_FUNCTIONS = frozenset(
-    {"load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "zeroblob", "randomblob"}
-)
+    {
+        # SQLite
+        "load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "zeroblob", "randomblob",
+        # PostgreSQL
+        "pg_sleep", "pg_sleep_for", "pg_sleep_until", "set_config", "pg_read_file",
+        "pg_read_binary_file", "pg_ls_dir", "pg_stat_file", "lo_import", "lo_export", "lo_get",
+        "lo_put", "dblink", "dblink_exec", "query_to_xml", "query_to_xml_and_xmlschema",
+        "table_to_xml", "cursor_to_xml", "nextval", "setval", "pg_terminate_backend",
+        "pg_cancel_backend", "pg_advisory_lock", "pg_advisory_xact_lock", "pg_reload_conf",
+        "repeat", "lpad", "rpad", "array_fill", "pg_logical_emit_message",
+    }
+)  # fmt: skip
+# sqlglot parses some of these into dedicated nodes instead of Anonymous calls.
+BLOCKED_NODES = (exp.Repeat, exp.Pad, exp.Lock, exp.Into)
 
 
 class ValidationError(Exception):
@@ -54,8 +67,9 @@ def validate_sql(sql: str, access: Access, schema: DbSchema) -> str:
     if not sql or not sql.strip():
         raise ValidationError("Empty query.")
 
+    dialect = schema.dialect
     try:
-        statements = [s for s in sqlglot.parse(sql, read="sqlite") if s is not None]
+        statements = [s for s in sqlglot.parse(sql, read=dialect) if s is not None]
     except SqlglotError as exc:
         raise ValidationError(f"Query could not be parsed: {exc}") from exc
 
@@ -69,10 +83,13 @@ def validate_sql(sql: str, access: Access, schema: DbSchema) -> str:
     for node in tree.walk():
         if isinstance(node, FORBIDDEN_NODES):
             raise ValidationError(f"Forbidden operation: {type(node).__name__}.")
+        if isinstance(node, BLOCKED_NODES):
+            raise ValidationError(f"Forbidden construct: {type(node).__name__}.")
 
-    for func in tree.find_all(exp.Anonymous):
-        if func.name.lower() in BLOCKED_FUNCTIONS:
-            raise ValidationError(f"Function '{func.name}' is not allowed.")
+    for func in tree.find_all(exp.Func):
+        name = func.name if isinstance(func, exp.Anonymous) else func.sql_name()
+        if name.lower() in BLOCKED_FUNCTIONS:
+            raise ValidationError(f"Function '{name}' is not allowed.")
 
     cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     for name in cte_names:
@@ -92,20 +109,20 @@ def validate_sql(sql: str, access: Access, schema: DbSchema) -> str:
         if name not in access:
             raise ValidationError(f"Table '{table.name}' is not allowed for your role.")
 
-    visible = {
-        table: {c.name: c.type or "TEXT" for c in schema.tables[table] if c.name in cols}
+    visible = {  # types are irrelevant to qualification; a constant keeps every dialect parseable
+        table: {c.name: "TEXT" for c in schema.tables[table] if c.name in cols}
         for table, cols in access.items()
     }
-    original = tree.sql(dialect="sqlite")
+    original = tree.sql(dialect=dialect)
     has_projection_star = any(
         isinstance(star.parent, exp.Select | exp.Column) for star in tree.find_all(exp.Star)
     )
     try:
-        tree = normalize_identifiers(tree, dialect="sqlite")
-        tree = qualify_tables(tree, dialect="sqlite")
-        tree = qualify_columns(tree, visible, dialect="sqlite")
+        tree = normalize_identifiers(tree, dialect=dialect)
+        tree = qualify_tables(tree, dialect=dialect)
+        tree = qualify_columns(tree, visible, dialect=dialect)
         validate_qualify_columns(tree)
     except (OptimizeError, SqlglotError) as exc:
         raise ValidationError(f"Unknown or restricted column: {exc}") from exc
 
-    return tree.sql(dialect="sqlite") if has_projection_star else original
+    return tree.sql(dialect=dialect) if has_projection_star else original

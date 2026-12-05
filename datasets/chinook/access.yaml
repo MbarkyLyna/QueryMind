@@ -1,0 +1,48 @@
+# Roles for the Chinook dataset. Use with:
+#   DB_PATH=datasets/chinook/chinook.db
+#   ACCESS_CONFIG=datasets/chinook/access.yaml
+#   SCHEMA_NOTES=datasets/chinook/schema_notes.yaml
+# Same public demo keys as the demo dataset; replace before any real use.
+
+roles:
+  admin:
+    tables:
+      Artist: "*"
+      Album: "*"
+      Track: "*"
+      Genre: "*"
+      MediaType: "*"
+      Playlist: "*"
+      PlaylistTrack: "*"
+      Customer: "*"
+      Employee: "*"
+      Invoice: "*"
+      InvoiceLine: "*"
+  analyst:            # catalogue and sales, no personal data
+    tables:
+      Artist: "*"
+      Album: "*"
+      Track: "*"
+      Genre: "*"
+      MediaType: "*"
+      Playlist: "*"
+      PlaylistTrack: "*"
+      Invoice: [InvoiceId, CustomerId, InvoiceDate, BillingCountry, Total]
+      InvoiceLine: "*"
+  support:            # customers without contact details, plus their invoices
+    tables:
+      Customer: [CustomerId, FirstName, LastName, Country, City, SupportRepId]
+      Invoice: [InvoiceId, CustomerId, InvoiceDate, BillingCity, BillingCountry, Total]
+      InvoiceLine: "*"
+      Track: "*"
+
+users:
+  alice:
+    api_key_sha256: "ac5bb3526d3be432ba19fb1fc0712d350c160bd2169cd24401c9fcaeaac2d860"   # demo-admin-key
+    role: admin
+  bob:
+    api_key_sha256: "2e31555da0419daf4f3c32fc0f82de1ae01b8e6160702ca85ae3a21c69f4366d"   # demo-sales-key
+    role: analyst
+  carol:
+    api_key_sha256: "a9e99ff0e3a6317a4c201ed8e7f5dff708661b4f565315a7b6800f9d8d091d0c" # demo-support-key
+    role: support

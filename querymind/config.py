@@ -18,7 +18,7 @@ class Settings:
     prompt_version: str = os.getenv("PROMPT_VERSION", "v2")
     max_repairs: int = int(os.getenv("MAX_REPAIRS", "2"))
     retry_on_empty: bool = _bool("RETRY_ON_EMPTY", "true")
-    db_path: str = os.getenv("DB_PATH", "data/demo.db")
+    db_path: str = os.getenv("DB_URL") or os.getenv("DB_PATH", "data/demo.db")
     access_config: str = os.getenv("ACCESS_CONFIG", "config/access.yaml")
     schema_notes: str = os.getenv("SCHEMA_NOTES", "config/schema_notes.yaml")
     max_rows: int = int(os.getenv("MAX_ROWS", "200"))

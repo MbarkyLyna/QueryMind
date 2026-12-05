@@ -1,0 +1,56 @@
+# Hints for the Chinook music-store database.
+tables:
+  Artist: recording artists
+  Album: albums; each belongs to one artist
+  Track: songs and videos
+  Genre: music genres
+  MediaType: file formats of tracks
+  Playlist: named playlists; names are NOT unique (two playlists are called Music)
+  PlaylistTrack: which track is in which playlist
+  Customer: store customers
+  Employee: staff; sales support agents support customers
+  Invoice: one row per purchase (header)
+  InvoiceLine: purchased tracks; one row per track on an invoice
+
+columns:
+  Track:
+    Milliseconds: "track length in milliseconds"
+    UnitPrice: "price of one track"
+    AlbumId: "may be NULL"
+  Invoice:
+    InvoiceDate: "text 'YYYY-MM-DD hh:mm:ss'"
+    Total: "total amount of the invoice"
+    BillingCountry: "country the invoice was billed to"
+  InvoiceLine:
+    UnitPrice: "price paid for one unit"
+    Quantity: "units purchased on this line"
+  Customer:
+    SupportRepId: "id of the support agent assigned to this customer"
+  Employee:
+    ReportsTo: "EmployeeId of the manager (NULL for the top manager)"
+    HireDate: "text 'YYYY-MM-DD hh:mm:ss'"
+
+business_rules:
+  - rule: "Line revenue = InvoiceLine.UnitPrice * InvoiceLine.Quantity. Invoice.Total is the amount of a whole invoice."
+    tables: [invoiceline, invoice]
+  - rule: "Dates are TEXT like '2024-03-15 00:00:00'. Use strftime('%Y', col) / strftime('%m', col) for year / month."
+    tables: [invoice]
+    dialect: sqlite
+  - rule: "Dates are TIMESTAMP columns. Use EXTRACT(YEAR FROM col) or TO_CHAR(col, 'YYYY-MM') for date parts."
+    tables: [invoice]
+    dialect: postgres
+  - rule: "Artist is reached from Track through Album (Track -> Album -> Artist)."
+    tables: [track, album, artist]
+  - "Compare text literals with the exact spelling shown in the values lists."
+
+few_shot:
+  - question: "Employees hired after 2003-01-01: show first name and last name."
+    sql: "SELECT FirstName, LastName FROM Employee WHERE HireDate > '2003-01-01'"
+  - question: "Number of invoices per customer, most invoices first."
+    sql: "SELECT CustomerId, COUNT(*) AS n FROM Invoice GROUP BY CustomerId ORDER BY n DESC"
+  - question: "Titles of tracks whose composer name contains Bach."
+    sql: "SELECT Name FROM Track WHERE Composer LIKE '%Bach%'"
+  - question: "Number of customers assigned to each support agent."
+    sql: "SELECT SupportRepId, COUNT(*) AS customers FROM Customer GROUP BY SupportRepId"
+  - question: "Count the invoices dated in the first quarter of 2022."
+    sql: "SELECT COUNT(*) FROM Invoice WHERE InvoiceDate >= '2022-01-01' AND InvoiceDate < '2022-04-01'"

@@ -16,9 +16,9 @@ def _norm(value):
     return value
 
 
-def is_ordered(gold_sql: str) -> bool:
+def is_ordered(gold_sql: str, dialect: str = "sqlite") -> bool:
     """A query with a top-level ORDER BY defines row order; otherwise order is ignored."""
-    tree = sqlglot.parse_one(gold_sql, read="sqlite")
+    tree = sqlglot.parse_one(gold_sql, read=dialect)
     return isinstance(tree, exp.Select | exp.Union) and tree.args.get("order") is not None
 
 

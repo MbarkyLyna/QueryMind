@@ -7,33 +7,33 @@ v2  column descriptions, sample values, business rules, SQLite hints, few-shot e
 
 from dataclasses import dataclass
 
-from querymind.schema import Access, DbSchema, render_schema
+from querymind.dialects import to_dialect
+from querymind.schema import Access, DbSchema, load_notes, render_schema
 
-V1_SYSTEM = """You are a SQL generator for a SQLite database.
+V1_SYSTEM = """You are a SQL generator for a {engine} database.
 
 Database schema (the only tables you may use):
 
 {schema}
 
 Rules:
-- Output exactly one SQLite SELECT statement and nothing else.
+- Output exactly one {engine} SELECT statement and nothing else.
 - Use only the tables and columns shown above.
 - Never write INSERT, UPDATE, DELETE, DROP, ALTER, CREATE, PRAGMA or ATTACH.
 - Do not add explanations or comments.
 - If the question cannot be answered with the given schema, output exactly: CANNOT_ANSWER
 """
 
-V2_SYSTEM = """You are an expert SQLite analyst. Translate the user's question into ONE SQLite SELECT query.
+V2_SYSTEM = """You are an expert {engine} analyst. Translate the user's question into ONE {engine} SELECT query.
 
 {schema}
 
 Rules:
-- Output exactly one SQLite SELECT statement and nothing else: no markdown, no comments, no explanation.
+- Output exactly one {engine} SELECT statement and nothing else: no markdown, no comments, no explanation.
 - Use only the tables and columns listed above. Never invent columns.
 - Join through the foreign keys shown (-> table.column). Qualify columns with table aliases when joining.
 - Match text literals exactly as shown in the values lists (spelling and case).
-- SQLite specifics: integer / integer is integer division, so multiply by 1.0 for ratios;
-  dates are TEXT 'YYYY-MM-DD'; use strftime for year/month; use LIMIT for "top N".
+- {engine} specifics: {specifics}
 - When the question asks for a count, sum or average, return only the columns requested.
 - Count distinct entities (COUNT(DISTINCT ...)) when joins can duplicate rows.
 - If the conversation has earlier questions and the new one refers to them ("that", "those",
@@ -41,34 +41,20 @@ Rules:
 - If the question cannot be answered with the tables and columns above, output exactly: CANNOT_ANSWER
 {examples}"""
 
-# (question, sql). Each example is shown to a role only if it validates against that role's
-# visible schema, so examples can never leak a table or column the role may not see.
-FEW_SHOT: tuple[tuple[str, str], ...] = (
-    (
-        "Average price of the products in each category.",
-        "SELECT category, AVG(price) AS avg_price FROM products GROUP BY category",
+ENGINES = {
+    "sqlite": (
+        "SQLite",
+        "integer / integer is integer division, so multiply by 1.0 for ratios; "
+        'dates are TEXT, use strftime for year/month; use LIMIT for "top N".',
     ),
-    (
-        "Names of the two customers who signed up earliest.",
-        "SELECT name FROM customers ORDER BY created_at ASC LIMIT 2",
+    "postgres": (
+        "PostgreSQL",
+        "integer / integer is integer division, so multiply by 1.0 for ratios; use "
+        "EXTRACT(YEAR FROM col) or TO_CHAR(col, 'YYYY-MM') for date parts (cast text dates with "
+        "::date); every non-aggregated selected column must be in GROUP BY; identifiers are "
+        'lower-case; use LIMIT for "top N".',
     ),
-    (
-        "How many different customers have placed an order, per order status?",
-        "SELECT status, COUNT(DISTINCT customer_id) AS customers FROM orders GROUP BY status",
-    ),
-    (
-        "Customers who signed up in December 2024.",
-        "SELECT name FROM customers WHERE strftime('%Y-%m', created_at) = '2024-12'",
-    ),
-    (
-        "Average quantity per order line for each product category.",
-        "SELECT p.category, AVG(oi.quantity) AS avg_quantity FROM order_items oi "
-        "JOIN products p ON p.id = oi.product_id GROUP BY p.category",
-    ),
-)
-
-# Rule: no example may resemble a question in querymind/evaluation/questions.jsonl,
-# otherwise v2 is graded on questions it was shown (enforced by tests/test_prompts.py).
+}
 
 VERSIONS = ("v1", "v2")
 
@@ -77,6 +63,7 @@ VERSIONS = ("v1", "v2")
 class PromptContext:
     schema_text: str
     examples_text: str
+    dialect: str = "sqlite"
 
 
 def build_context(
@@ -84,21 +71,34 @@ def build_context(
     schema: DbSchema,
     access: Access,
     notes_path: str | None,
-    example_ok,  # callable(sql) -> bool, validates an example against the role
+    example_ok,  # callable(sql) -> bool
 ) -> PromptContext:
     if version not in VERSIONS:
         raise ValueError(f"Unknown prompt version '{version}'. Choose from {VERSIONS}.")
     if version == "v1":
-        return PromptContext(render_schema(schema, access, None, detailed=False), "")
-    shots = [(q, s) for q, s in FEW_SHOT if example_ok(s)]
+        return PromptContext(
+            render_schema(schema, access, None, detailed=False), "", schema.dialect
+        )
+    # Examples live in the dataset's schema_notes.yaml (`few_shot:`). Each is shown to a role only
+    # if it validates against that role's visible schema, so examples cannot leak hidden columns.
+    notes = load_notes(notes_path) if notes_path else {}
+    shots = [
+        (e["question"], to_dialect(e["sql"], schema.dialect))
+        for e in notes.get("few_shot", [])
+        if example_ok(to_dialect(e["sql"], schema.dialect))
+    ]
     examples = ""
     if shots:
         examples = "\nExamples:\n" + "\n".join(f"Q: {q}\nSQL: {s}\n" for q, s in shots)
-    return PromptContext(render_schema(schema, access, notes_path, detailed=True), examples)
+    return PromptContext(
+        render_schema(schema, access, notes_path, detailed=True), examples, schema.dialect
+    )
 
 
 def system_prompt(version: str, ctx: PromptContext) -> str:
-    template = V1_SYSTEM if version == "v1" else V2_SYSTEM
+    engine, specifics = ENGINES[ctx.dialect]
     if version == "v1":
-        return template.format(schema=ctx.schema_text)
-    return template.format(schema=ctx.schema_text, examples=ctx.examples_text)
+        return V1_SYSTEM.format(schema=ctx.schema_text, engine=engine)
+    return V2_SYSTEM.format(
+        schema=ctx.schema_text, examples=ctx.examples_text, engine=engine, specifics=specifics
+    )

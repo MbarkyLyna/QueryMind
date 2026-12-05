@@ -1,37 +1,53 @@
 # QueryMind
 
-Ask your database questions in plain language. A **local, open-source LLM** (Ollama) writes the SQL, a **layered security model** decides what may run, and an **evaluation harness** measures whether the SQL is actually correct.
+Ask your database questions in plain language. A **local, open-source LLM** (Ollama) writes the SQL, a **layered security model** decides what may run, and an **evaluation harness** measures whether the SQL is actually correct. Runs on **SQLite and PostgreSQL**.
 
-- **Measured**: 51 gold questions, execution accuracy (result sets compared, not SQL text), per model / prompt version / repair setting / difficulty, with 95% confidence intervals.
-- **Safe by construction**: SQL validator + column-level access + read-only sandboxed SQLite connection. The LLM is never trusted.
+- **Measured**: 95 gold questions on two schemas, execution accuracy (result sets compared, not SQL text), per model / prompt version / repair setting / difficulty, with 95% confidence intervals and paired significance tests.
+- **Safe by construction**: SQL validator + column-level access + a read-only sandboxed connection. On PostgreSQL the database itself enforces column privileges. The LLM is never trusted.
+- **Honest about silent errors**: a result-shape guard and optional self-consistency flag answers that are probably wrong.
 - **Private**: nothing leaves your machine.
 
 ## Results
 
-<!-- RESULTS:START -->
-_Measured 20261204 on 51 questions, execution accuracy (result sets compared, not SQL text). Raw per-question output: `eval_results/`._
+Demo database (60 customers, 300 orders; 51 questions). Chinook (a music store, 11 tables, 44 questions) is reported separately below.
 
-| Model | Prompt | Repairs | Exec. accuracy (95% CI) | No-repair | Easy | Medium | Hard | s/question |
-|---|---|---|---|---|---|---|---|---|
-| qwen2.5-coder:1.5b | v1 | 0 | **63%** (32/51; 49%-75%) | 63% | 92% | 73% | 29% | 0.8 |
-| qwen2.5-coder:1.5b | v1 | 2 | **76%** (39/51; 63%-86%) | 63% | 92% | 91% | 47% | 0.8 |
-| qwen2.5-coder:1.5b | v2 | 0 | **75%** (38/51; 61%-84%) | 75% | 100% | 77% | 53% | 0.6 |
-| qwen2.5-coder:1.5b | v2 | 2 | **76%** (39/51; 63%-86%) | 75% | 100% | 82% | 53% | 1.0 |
-| qwen2.5-coder:7b | v1 | 0 | **92%** (47/51; 81%-97%) | 92% | 100% | 100% | 76% | 8.1 |
-| qwen2.5-coder:7b | v1 | 2 | **92%** (47/51; 81%-97%) | 92% | 100% | 100% | 76% | 7.6 |
-| qwen2.5-coder:7b | v2 | 0 | **90%** (46/51; 79%-96%) | 90% | 100% | 100% | 71% | 8.3 |
-| qwen2.5-coder:7b | v2 | 2 | **92%** (47/51; 81%-97%) | 90% | 100% | 100% | 76% | 8.4 |
-<!-- RESULTS:END -->
+<!-- RESULTS:demo:START -->
+_Dataset: demo. Updated 20261204; 51 questions in the latest run; execution accuracy (result sets compared, not SQL text). Latest result file per configuration. Raw per-question output: `eval_results/`._
 
-### Findings
+| Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | No-repair | Easy | Medium | Hard | Flagged | Acc. unflagged | s/question |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen2.5-coder:1.5b | v1 | 0 | 1 | **63%** (32/51; 49%-75%) | 63% | 92% | 73% | 29% | 1 | 64% | 0.7 |
+| qwen2.5-coder:1.5b | v1 | 2 | 1 | **78%** (40/51; 65%-88%) | 63% | 92% | 91% | 53% | 0 | 78% | 0.8 |
+| qwen2.5-coder:1.5b | v2 | 0 | 1 | **75%** (38/51; 61%-84%) | 75% | 100% | 77% | 53% | 1 | 76% | 0.6 |
+| qwen2.5-coder:1.5b | v2 | 2 | 1 | **76%** (39/51; 63%-86%) | 75% | 100% | 82% | 53% | 0 | 76% | 1.0 |
+| qwen2.5-coder:7b | v1 | 0 | 1 | **92%** (47/51; 81%-97%) | 92% | 100% | 100% | 76% | 0 | 92% | 6.9 |
+| qwen2.5-coder:7b | v1 | 2 | 1 | **92%** (47/51; 81%-97%) | 92% | 100% | 100% | 76% | 0 | 92% | 6.6 |
+| qwen2.5-coder:7b | v2 | 0 | 1 | **90%** (46/51; 79%-96%) | 90% | 100% | 100% | 71% | 1 | 92% | 7.2 |
+| qwen2.5-coder:7b | v2 | 2 | 1 | **94%** (48/51; 84%-98%) | 90% | 100% | 100% | 82% | 0 | 94% | 7.4 |
+<!-- RESULTS:demo:END -->
 
-Temperature 0, one local machine, identical questions across configurations (paired comparisons).
+Chinook on SQLite:
 
-- **Model size dominates.** qwen2.5-coder:7b (92%) answered 8 questions that the best 1.5B configuration (76%) missed, and none the other way (exact sign test p = 0.008), at roughly 10x the latency.
-- **Self-repair recovers errors, not wrong answers.** On the 1.5B model with prompt v1 it raised accuracy from 63% to 76% (7 questions recovered, none lost, p = 0.016). On the 7B model it changed nothing on v1 and recovered one question on v2: the model's remaining failures are valid, executing queries that return wrong results, which the loop never sees.
-- **Prompt v2 vs v1.** On the 1.5B model v2 raised accuracy from 63% to 75% without repair (8 questions gained, 2 lost, p = 0.11, not significant); with repair both reach 76%, so richer prompt context and repair address the same failure class on small models. On the 7B model v2 gave no gain (90% vs 92% without repair, both 92% with it).
-- **Ceiling.** Four questions (q36, q37, q45, q46) fail for the 7B model under every prompt and repair setting, and every one returns a wrong result without raising an error.
-- **Contamination guard.** An earlier v2 prompt contained few-shot examples that resembled gold questions and scored 94% on the 7B model. It was discarded. `tests/test_prompts.py` now fails if any example resembles a gold question.
+<!-- RESULTS:chinook:START -->
+_No results recorded yet._
+<!-- RESULTS:chinook:END -->
+
+Chinook on PostgreSQL:
+
+<!-- RESULTS:chinook-pg:START -->
+_No results recorded yet._
+<!-- RESULTS:chinook-pg:END -->
+
+### Findings (demo database)
+
+Temperature 0, one local machine, identical questions across configurations, so comparisons are paired (exact sign test on the questions where two configurations disagree).
+
+- **Model size dominates.** The best 7B configuration (94%) answered 8 questions that the best 1.5B configuration (78%) missed, and none the other way (p = 0.008), at roughly 10x the latency.
+- **Self-repair recovers errors, not wrong answers.** On the 1.5B model with prompt v1 it raised accuracy from 63% to 78% (8 questions recovered, none lost, p = 0.008). On the 7B model it recovered 2 questions on v2 (90% to 94%, p = 0.5, not significant) and none on v1. The 7B model's remaining failures are valid queries that return wrong values, which the loop cannot see.
+- **Prompt v2 vs v1.** On the 1.5B model v2 raised accuracy from 63% to 75% without repair (8 questions gained, 2 lost, p = 0.11, not significant); with repair the two end within one question of each other. On the 7B model v2 gave no reliable gain.
+- **Persistent failures.** Three questions (q36, q37, q46) fail for the 7B model under every configuration, and all return a plausible wrong number without any error.
+- **The result-shape guard works but is narrow.** Where repair is off, it flagged exactly one answer in each of three configurations, and all three flagged answers were wrong (precision 3/3). It flagged 3 of the 37 wrong answers in those runs, because most wrong answers have the right shape. With repair on, it triggered a fix of q45 in 2 of the 4 repair-enabled configurations.
+- **Contamination guard.** An earlier v2 prompt had few-shot examples resembling gold questions and scored 94% on the 7B model without repair. It was discarded; `tests/test_prompts.py` now fails if any example resembles a gold question.
 
 ### Failure analysis
 
@@ -39,14 +55,14 @@ Temperature 0, one local machine, identical questions across configurations (pai
 |---|---|---|
 | q36 average order lines per order | averaged `quantity` instead of counting lines | misread aggregate |
 | q37 average order value | averaged per order line instead of per order | average of per-group totals |
-| q45 orders containing more than one distinct product | `GROUP BY order_id ... HAVING` without an outer count returns one row per order instead of one number | wrong granularity (caught by the result-shape guard) |
+| q45 orders containing more than one distinct product | `GROUP BY order_id ... HAVING` without an outer count returns one row per order instead of one number | wrong granularity (the shape guard targets this) |
 | q46 employees above their department's average | `employees.department` inside a subquery over `employees` binds to the inner table, so the comparison is vacuous | shadowed correlated reference |
 
 ### Validity
 
-51 questions on one demo schema, written by the author. Confidence intervals are about 12 points wide, so only the differences marked above are supported; the rest is within noise. The results describe this pipeline on this database, not accuracy on other schemas.
+Gold questions were written by the author against these schemas, 51 and 44 questions respectively. Confidence intervals are about 12 points wide, so only the differences marked above are supported. The numbers describe this pipeline on these databases; they are not a general text-to-SQL benchmark result.
 
-Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox, which shows the scoring is sound and that the validator never changes a query's result. This runs in CI.
+Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox on both datasets and both engines, and every gold query returns the same result on SQLite and PostgreSQL. This runs in CI.
 
 ## Quick start
 
@@ -60,15 +76,50 @@ uv run python scripts/create_demo_db.py
 uv run uvicorn querymind.main:app --reload
 ```
 
-Open http://127.0.0.1:8000 and enter an API key. No virtualenv activation is needed (`uv run` manages `.venv`), so PowerShell's `Activate.ps1` execution policy never comes up.
+Open http://127.0.0.1:8000 and enter an API key. No virtualenv activation is needed (`uv run` manages `.venv`).
 
 Demo keys (public, for the demo only; replace before any real use):
 
-| Key | Role | Can read |
+| Key | Role | Can read (demo) |
 |---|---|---|
 | `demo-admin-key` | admin | everything |
 | `demo-sales-key` | sales | customers, products, orders, order_items |
 | `demo-support-key` | support | customers (**without email**), orders |
+
+## Datasets
+
+| Dataset | What | Questions | Setup |
+|---|---|---|---|
+| `demo` | generated fake shop (5 tables) | 51 | `scripts/create_demo_db.py` |
+| `chinook` | music store (11 tables, CamelCase names, `NVARCHAR`, `DATETIME`, composite keys) | 44 | shipped in `datasets/chinook/` |
+
+To run the app on Chinook instead of the demo, put this in `.env`:
+
+```
+DB_PATH=datasets/chinook/chinook.db
+ACCESS_CONFIG=datasets/chinook/access.yaml
+SCHEMA_NOTES=datasets/chinook/schema_notes.yaml
+```
+
+Chinook roles: `admin` (everything), `analyst` (catalogue and sales, no personal data), `support` (customers without contact details; invoice billing addresses are hidden too). Chinook is a public sample database, realistic in shape but not production data.
+
+## PostgreSQL
+
+```bash
+uv sync --extra postgres
+# 1. load data (here: Chinook) into a database you administer
+uv run python scripts/sqlite_to_postgres.py datasets/chinook/chinook.db postgresql://admin:pw@localhost:5432/qm
+# 2. create least-privilege roles from the access file (re-run after editing it)
+uv run python scripts/pg_setup_roles.py postgresql://admin:pw@localhost:5432/qm datasets/chinook/access.yaml qm_app app_password
+# 3. point the app at the restricted login role
+DB_URL=postgresql://qm_app:app_password@localhost:5432/qm
+```
+
+How it is enforced: every QueryMind role becomes a `NOLOGIN` PostgreSQL role (`qm_<role>`) holding `GRANT SELECT (allowed columns)` and nothing else. The application connects as `qm_app`, a `NOINHERIT` login role with no privileges of its own, and each request runs `SET LOCAL ROLE qm_<role>` inside a read-only transaction with a statement timeout, using a server-side cursor so large results are streamed and cut at the row limit. So even if the validator had a bug, the database refuses restricted columns. The setup also gives `qm_app` ceilings it cannot raise itself (`temp_file_limit`, `statement_timeout`).
+
+The validator additionally rejects PostgreSQL-specific attacks: `pg_sleep`, `set_config`, file and large-object functions, `dblink`, `query_to_xml`, `repeat`/`lpad`/`rpad` (gigabyte values), `SELECT ... INTO`, locking clauses, `COPY`, `DO`, `SET`.
+
+Gold questions and few-shot examples are written once in SQLite and transpiled with sqlglot; a test checks that all 95 gold queries return identical results on both engines.
 
 ## Evaluation
 
@@ -79,17 +130,20 @@ uv run python -m querymind.evaluation \
     --prompts v1 v2 --repairs 0 2 \
     --update-readme README.md
 
-# inspect gold vs predicted SQL for chosen questions
+# the other dataset and engine
+uv run python -m querymind.evaluation --dataset chinook --models qwen2.5-coder:7b --update-readme README.md
+uv run python -m querymind.evaluation --dataset chinook --db postgresql://qm_app:pw@localhost/qm --update-readme README.md
+
+# inspect gold vs predicted SQL
 uv run python scripts/show_failures.py q36 q37 q46
 ```
 
-- **Gold set**: `querymind/evaluation/questions.jsonl`. 12 easy, 22 medium, 17 hard; tags for joins, aggregates, date logic, subqueries, set operations, empty results and 5 multi-turn follow-ups.
 - **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored; floats are compared to 4 decimals.
 - **Outcome per question**: `correct`, `wrong_result`, `empty_wrong` (returned nothing, should have), `rejected`, `execution_error`, `cannot_answer`, `llm_error`.
-- **Also reported**: accuracy with zero repairs, answers flagged for review, accuracy of unflagged answers, questions rescued by the repair loop, mean attempts, seconds per question, 95% Wilson interval.
-- `--samples N` enables self-consistency. `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout.
+- **Also reported**: accuracy with zero repairs, answers flagged for review, accuracy of unflagged answers, seconds per question, 95% Wilson interval.
+- `--samples N` enables self-consistency. `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout. `--update-readme` rewrites the table of that dataset and engine from the latest result file per configuration.
 
-Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules (revenue = quantity x price), SQLite hints, few-shot examples and follow-up handling. Few-shot examples are shown to a role only if they validate against that role's visible schema, so they cannot leak a hidden column.
+Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules, engine-specific SQL hints, few-shot examples and follow-up handling. Few-shot examples and rules live in each dataset's `schema_notes.yaml`. Both are shown to a role only if they refer to tables that role can see, and a test checks that no table or column hidden from a role appears anywhere in its prompt.
 
 ## How a question is answered
 
@@ -99,6 +153,8 @@ question + session history
   -> LLM (async, timeout)
   -> validator            rejected  -> error fed back to the LLM, retry (MAX_REPAIRS)
   -> sandboxed execution  failed    -> error fed back to the LLM, retry
+  -> result-shape guard   wrong shape -> fed back to the LLM, retry; else returned with a warning
+  -> optional self-consistency vote across N samples
   -> rows | empty result (optional one retry) | typed error
 ```
 
@@ -106,25 +162,25 @@ The API and the evaluation harness call the same `run_pipeline`, so the measured
 
 ## Guarding against silent errors
 
-A valid query that returns a wrong answer cannot be proven wrong without ground truth, so no check is complete. QueryMind layers three checks that each catch a different subset, and the evaluation measures them instead of assuming they work.
+A valid query that returns a wrong answer cannot be proven wrong without ground truth, so no check is complete. QueryMind layers checks that each catch a different subset, and the evaluation measures them.
 
-1. **Result-shape guard** (deterministic, always on). A plain single-number question ("How many ...?") must return one value. If the query returns a table, the error is fed back to the model for repair; if repair fails, the answer is returned with a `warnings` entry. It is conservative: it never fires on any of the 51 gold answers (tested). It catches q45, where the 7B model returned one row per order instead of a count.
-2. **Self-consistency** (opt-in, `CONSISTENCY_SAMPLES=N`). N answers are sampled, executed and grouped by result set; the majority result is returned together with a `confidence` (share of agreeing samples). Confidence below `MIN_AGREEMENT` sets `low_confidence` and the UI asks the user to verify. Cost: N model calls per question.
-3. **Human verification**. Every response includes the SQL that ran; flagged answers are marked in the UI and the audit log.
+1. **Result-shape guard** (deterministic, always on). A plain single-number question ("How many ...?") must return one value. If the query returns a table, the error is fed back for repair; if repair fails, the answer is returned with a `warnings` entry. It never fires on any gold answer (tested on both datasets).
+2. **Self-consistency** (opt-in, `CONSISTENCY_SAMPLES=N`). N answers are sampled, executed and grouped by result set; the majority result is returned with a `confidence` (share of agreeing samples). Confidence below `MIN_AGREEMENT` sets `low_confidence` and the UI asks the user to verify. Cost: N model calls per question.
+3. **Visible SQL**. Every response includes the SQL that ran; flagged answers are marked in the UI and in the audit log.
 
-`python -m querymind.evaluation --samples 5` reports, per configuration, how many answers were flagged and the accuracy of the unflagged ones. A guard is only useful if unflagged answers are more accurate than flagged ones, so that number is the one to read.
+`--samples 5` reports how many answers were flagged and the accuracy of the unflagged ones. A guard is only useful if unflagged answers are more accurate than flagged ones.
 
 ## Security model
 
-1. **Prompt**: the model only sees tables and columns the role may read.
-2. **Validator** (sqlglot): exactly one `SELECT`/`UNION`; no write or DDL node anywhere; allowed tables only; no table-valued functions; no schema-qualified names; no CTE that shadows a real table; blocked functions (`load_extension`, `zeroblob`, `randomblob`, ...). Queries are qualified against the role's visible schema: `SELECT *` expands to allowed columns only, and any restricted or unknown column is rejected.
-3. **Database**: file opened `mode=ro`, `query_only`, a SQLite **authorizer** allowing reads only on whitelisted table and column pairs and denying dangerous functions, a timeout (which also stops runaway recursive CTEs), a row cap, a per-value size cap (`SQLITE_LIMIT_LENGTH`) and a total result-size cap.
+1. **Prompt**: the model only sees tables and columns the role may read, including notes, rules, examples and value hints.
+2. **Validator** (sqlglot): exactly one `SELECT`/`UNION`; no write or DDL node; allowed tables only; no table-valued functions; no schema-qualified names; no CTE that shadows a real table; blocked functions per engine. Queries are qualified against the role's visible schema: `SELECT *` expands to allowed columns only, and any restricted or unknown column is rejected.
+3. **Database**. SQLite: file opened `mode=ro`, `query_only`, an authorizer allowing reads only on whitelisted table and column pairs, a timeout (which also stops runaway recursive CTEs), row cap, per-value size cap and total result-size cap. PostgreSQL: see above.
 4. **Access**: API keys stored as SHA-256 hashes, config loaded once; per-user rate limit on `/ask` and throttling of failed key attempts per IP (HTTP 429 with `Retry-After`).
 5. **Audit**: every request logged to `logs/audit.jsonl` (user, role, question, SQL, status, attempts).
 
 The database layer is tested without the validator, so either layer alone refuses the attacks in the test suite.
 
-### Access config (`config/access.yaml`)
+### Access config
 
 ```yaml
 roles:
@@ -138,7 +194,7 @@ users:
     role: support
 ```
 
-Business hints for the model live in `config/schema_notes.yaml`.
+Business hints for the model live in `schema_notes.yaml` (table and column descriptions, `business_rules`, `few_shot`). A rule with `tables:` is shown only to roles that see all of them, and `dialect:` limits it to one engine.
 
 ## API
 
@@ -152,7 +208,7 @@ Business hints for the model live in `config/schema_notes.yaml`.
 
 | Status | Meaning |
 |---|---|
-| 200 | OK. `empty: true` means the query ran and matched no rows (not an error) |
+| 200 | OK. `empty: true` means the query ran and matched no rows (not an error); `warnings` or `low_confidence` mean the answer should be verified |
 | 400 | Query failed to execute after all repair attempts |
 | 401 | Missing or invalid key |
 | 403 | Query rejected by the validator after all repair attempts |
@@ -160,17 +216,6 @@ Business hints for the model live in `config/schema_notes.yaml`.
 | 429 | Rate limit exceeded, or too many failed key attempts |
 | 502 | **Only** Ollama problems: unreachable, timed out, model not pulled |
 | 500 | A genuine bug (logged with traceback; never reported as a model outage) |
-
-## Project layout
-
-```
-querymind/        app: main, pipeline, llm, prompts, validator, guards, db, schema, auth, ratelimit, sessions, audit
-querymind/evaluation/   gold questions, metrics, runner (python -m querymind.evaluation)
-config/           access.yaml (roles, users), schema_notes.yaml (model hints)
-scripts/          create_demo_db.py, hash_key.py, show_failures.py
-tests/            134 tests, LLM mocked
-eval_results/     raw per-question evaluation output
-```
 
 ## Deployment
 
@@ -186,31 +231,52 @@ querymind.example.com {
 uv run uvicorn querymind.main:app --host 127.0.0.1 --port 8000
 ```
 
-Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), point `DB_PATH` at a database file the process can only read, and keep `.env` and `logs/` out of version control.
+Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), use a database account that can only read, and keep `.env` and `logs/` out of version control. Sessions and rate limits are in memory, so run a single worker.
+
+## Project layout
+
+```
+querymind/              app: main, pipeline, llm, prompts, validator, guards, db, schema, engines,
+                        pgtools, dialects, auth, ratelimit, sessions, audit
+querymind/evaluation/   demo gold questions, metrics, runner (python -m querymind.evaluation)
+datasets/chinook/       Chinook database, notes, access config, 44 gold questions, license
+config/                 demo access.yaml and schema_notes.yaml
+scripts/                create_demo_db, hash_key, show_failures, sqlite_to_postgres, pg_setup_roles
+tests/                  LLM mocked; PostgreSQL tests run when a server is available
+eval_results/           raw per-question evaluation output
+```
 
 ## Development
 
 ```bash
 uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
+
+# include the PostgreSQL integration tests (they create and drop their own databases)
+QUERYMIND_TEST_PG_ADMIN_DSN=postgresql://postgres:secret@localhost:5432/postgres uv run pytest -q
 ```
 
-Tests (LLM mocked) cover the validator, the database layer independently, auth, session isolation, the full `/ask` flow (every status code, repair loop, empty results, follow-ups, column rules, DoS attempts), prompt contamination and the evaluation scoring.
+Tests cover the validator for both dialects, the database layer independently (SQLite authorizer, PostgreSQL role privileges), auth, rate limits, session isolation, the full `/ask` flow (every status code, repair loop, empty results, follow-ups, column rules, DoS attempts), prompt leakage per role, contamination of few-shot examples, the guards, and the evaluation scoring.
 
 ## Troubleshooting
 
 - **502 "language model is unavailable"**: Ollama is not running (check the tray icon or run `ollama serve`) or the model is not pulled (`ollama pull <model>`). Other failures return their own status, so a 502 means exactly this.
 - **Slow first query**: the model loads into memory on first use; the 7B model needs about 5-6 GB RAM/VRAM. On a weak laptop set `OLLAMA_MODEL=qwen2.5-coder:1.5b` in `.env`.
 - **Timeouts on slow hardware**: raise `LLM_TIMEOUT_SECONDS` (API) or pass `--timeout` (evaluation).
+- **PostgreSQL "permission denied"**: re-run `scripts/pg_setup_roles.py` after changing the access file or loading new tables.
 
 ## Known limitations
 
-- SQLite only. A PostgreSQL port would use a read-only role plus the same validator and column rules.
-- Session history is in memory (single process, lost on restart).
+- The whole visible schema goes into every prompt, so very large schemas need schema retrieval first (not implemented).
+- No row-level security; access is per table and column.
 - No check can prove an answer correct. The shape guard and self-consistency catch a subset of wrong-but-valid queries; the rest are only visible through the SQL shown with each answer.
-- Rate limits are in-memory (single process). No key rotation. The demo keys are public.
-- The gold set targets the demo schema only.
+- PostgreSQL has no per-value memory cap like SQLite's; the validator blocks the known amplifiers and the setup adds temp-file and timeout ceilings, but a resource-limited database server is still advised.
+- Sessions, rate limits and the schema cache are in memory (single process, lost on restart). No key rotation. The demo keys are public.
+- Sample values from the database are placed in the prompt, so text stored in low-cardinality columns reaches the model; the validator and database layers bound what an injected instruction could do, but it is not filtered.
+- Gold sets are author-written and small; results do not transfer to other schemas without re-measuring.
 
-## License
+## License and credits
 
 MIT. Free to use, modify and distribute, **with credit to Lyna Mbarky** (keep the copyright notice in `LICENSE`).
+
+The Chinook sample database (`datasets/chinook/chinook.db`) is by Luis Rocha and distributed under the MIT license, see `datasets/chinook/LICENSE-chinook.md`.
