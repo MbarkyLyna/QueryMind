@@ -6,33 +6,28 @@
 <title>QueryMind</title>
 <style>
   :root {
-    --bg: #f4f6f9; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #dde3ea;
-    --brand: #0f2a4a; --brand-text: #ffffff; --accent: #1d4ed8; --accent-hover: #1e40af;
-    --code-bg: #0f172a; --code-text: #e2e8f0; --th-bg: #eef2f7; --row-alt: #f8fafc;
-    --warn-bg: #fff7e6; --warn-border: #f0b429; --warn-text: #7a4b00; --error: #b91c1c;
-    --pill-bg: #e8eef7; --pill-text: #1e3a5f;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0b1220; --card: #131c2e; --text: #e5e9f0; --muted: #94a3b8; --border: #26334a;
-      --brand: #0a1730; --accent: #3b82f6; --accent-hover: #2563eb; --th-bg: #1a2640;
-      --row-alt: #162036; --warn-bg: #2b2210; --warn-border: #a67c1a; --warn-text: #f3d28a;
-      --error: #f87171; --pill-bg: #1c2a47; --pill-text: #bcd0f0;
-    }
+    color-scheme: light;
+    --bg: #eef7f5; --card: #ffffff; --input-bg: #f8fcfb; --text: #12302e; --muted: #5f7f7b;
+    --border: #cfe4e0; --brand: #0b3d3a; --brand2: #158078; --brand-text: #ffffff;
+    --accent: #ff6b4a; --accent-hover: #e8532f;
+    --code-bg: #0b2a29; --code-text: #d9fff7; --th-bg: #def0ec; --row-alt: #f4faf9;
+    --warn-bg: #fff3dc; --warn-border: #ffb347; --warn-text: #7a4a00; --error: #d63a2f;
+    --pill-bg: #d6f0ea; --pill-text: #0b3d3a;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5;
+  body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--text); line-height: 1.5;
          font-family: Inter, "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
-  header { background: var(--brand); color: var(--brand-text); padding: 1.1rem 1.5rem; }
-  header h1 { margin: 0; font-size: 1.35rem; font-weight: 650; letter-spacing: .2px; }
-  header p { margin: .15rem 0 0; font-size: .9rem; opacity: .8; }
-  main { max-width: 980px; margin: 1.5rem auto; padding: 0 1rem 3rem; }
+  header { background: transparent; color: var(--brand2); padding: 2.2rem 1.5rem 0; text-align: center; }
+  header h1 { margin: 0; font-size: 2.2rem; font-weight: 650; letter-spacing: .2px; color: var(--brand2); }
+  header p { margin: .3rem 0 0; font-size: 1rem; color: var(--brand2); opacity: .9; }
+  main { flex: 1; width: 100%; max-width: 980px; margin: 0 auto; padding: 1.5rem 1rem 3rem;
+         display: flex; flex-direction: column; justify-content: center; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-          padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+          padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 6px 24px rgba(11,61,58,.10); }
   label { display: block; font-weight: 600; font-size: .85rem; margin: .9rem 0 .35rem; color: var(--muted); }
   label:first-child { margin-top: 0; }
   input, textarea { width: 100%; padding: .6rem .7rem; font: inherit; color: var(--text);
-                    background: var(--card); border: 1px solid var(--border); border-radius: 8px; }
+                    background: var(--input-bg); border: 1px solid var(--border); border-radius: 8px; }
   input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
   textarea { resize: vertical; }
   .actions { margin-top: 1rem; display: flex; gap: .6rem; }
