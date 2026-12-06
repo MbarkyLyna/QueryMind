@@ -1,9 +1,14 @@
-"""Small durable state (sessions, rate-limit counters) in a SQLite file.
+"""Small durable state (sessions, rate-limit counters), in a SQLite file or in PostgreSQL.
 
-Why a file and not memory: counters and conversations survive a restart, and several worker
-processes on one host share them (SQLite in WAL mode handles that). Timestamps are wall-clock
-for the same reason: a monotonic clock means nothing to another process. Several hosts need a
-shared server instead; `StateDB` is the only place that would change.
+`STATE_DB` is a file path or a `postgresql://` DSN.
+
+A file survives a restart and is shared by the worker processes of one host (SQLite in WAL mode
+handles that). Timestamps are wall-clock for the same reason: a monotonic clock means nothing to
+another process.
+
+A PostgreSQL DSN is for several hosts behind a load balancer: every host sees the same counters
+and conversations. There all timestamps come from the database server's clock, so hosts whose
+own clocks disagree still agree on what "one minute ago" means.
 """
 
 import json
@@ -11,6 +16,8 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+
+from querymind.engines import is_postgres
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS hits (scope TEXT NOT NULL, key TEXT NOT NULL, ts REAL NOT NULL);
@@ -132,11 +139,162 @@ class SqliteSessionStore:
             conn.execute("DELETE FROM sessions")
 
 
-_shared: dict[str, StateDB] = {}
+# ----------------------------------------------------------------------------- PostgreSQL
+_NOW = "EXTRACT(EPOCH FROM clock_timestamp())::float8"  # the server's clock, in seconds
+_PG_SCHEMA = (
+    "CREATE TABLE IF NOT EXISTS qm_hits "
+    "(scope text NOT NULL, key text NOT NULL, ts double precision NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS qm_hits_lookup ON qm_hits (scope, key, ts)",
+    "CREATE TABLE IF NOT EXISTS qm_sessions (username text NOT NULL, sid text NOT NULL, "
+    "ts double precision NOT NULL, turns text NOT NULL, PRIMARY KEY (username, sid))",
+    "CREATE INDEX IF NOT EXISTS qm_sessions_ts ON qm_sessions (ts)",
+)
+_SCHEMA_LOCK = 727274  # advisory lock key: workers starting together must not race the DDL
 
 
-def shared_db(path: str) -> StateDB:
-    """One StateDB per file for the whole process."""
-    if path not in _shared:
-        _shared[path] = StateDB(path)
-    return _shared[path]
+class PgStateDB:
+    """The same state in a PostgreSQL database; tables are created on first use."""
+
+    def __init__(self, dsn: str) -> None:
+        self.dsn = dsn
+        self._ready = False
+        self._lock = threading.Lock()
+
+    def connect(self):
+        from querymind.pgtools import connect
+
+        conn = connect(self.dsn)
+        if not self._ready:
+            with self._lock:
+                if not self._ready:
+                    with conn.transaction():
+                        conn.execute("SELECT pg_advisory_xact_lock(%s)", (_SCHEMA_LOCK,))
+                        for statement in _PG_SCHEMA:
+                            conn.execute(statement)
+                    self._ready = True
+        return conn  # use as `with db.connect() as conn:` (commits, then closes)
+
+
+class PgRateLimiter:
+    """Sliding window shared by every host, same interface as ratelimit.RateLimiter."""
+
+    PURGE_EVERY = 500
+
+    def __init__(self, db: PgStateDB, scope: str, limit: int, window: float = 60.0) -> None:
+        self.db, self.scope, self.limit, self.window = db, scope, limit, window
+        self._n = 0
+        self._lock = threading.Lock()
+
+    def retry_after(self, key: str) -> int | None:
+        if self.limit <= 0:
+            return None
+        with self.db.connect() as conn:
+            conn.execute(
+                f"DELETE FROM qm_hits WHERE scope = %s AND key = %s AND ts < {_NOW} - %s",
+                (self.scope, key, self.window),
+            )
+            count, oldest, now = conn.execute(
+                f"SELECT COUNT(*), MIN(ts), {_NOW} FROM qm_hits WHERE scope = %s AND key = %s",
+                (self.scope, key),
+            ).fetchone()
+        if count >= self.limit:
+            return max(1, int(self.window - (now - oldest)) + 1)
+        return None
+
+    def record(self, key: str) -> None:
+        with self._lock:
+            self._n += 1
+            purge = self._n % self.PURGE_EVERY == 0
+        with self.db.connect() as conn:
+            conn.execute(
+                f"INSERT INTO qm_hits (scope, key, ts) VALUES (%s, %s, {_NOW})",
+                (self.scope, key),
+            )
+            if purge:  # keys that never come back must not accumulate forever
+                conn.execute(
+                    f"DELETE FROM qm_hits WHERE scope = %s AND ts < {_NOW} - %s",
+                    (self.scope, self.window),
+                )
+
+    def clear(self) -> None:
+        with self.db.connect() as conn:
+            conn.execute("DELETE FROM qm_hits WHERE scope = %s", (self.scope,))
+
+
+class PgSessionStore:
+    """Conversation history per (user, session id) shared by every host."""
+
+    def __init__(
+        self, db: PgStateDB, max_turns: int = 3, ttl: float = 3600, max_sessions: int = 1000
+    ) -> None:
+        self.db, self.max_turns, self.ttl, self.max_sessions = db, max_turns, ttl, max_sessions
+
+    def get(self, user: str, session_id: str | None) -> list[tuple[str, str]]:
+        if not session_id:
+            return []
+        with self.db.connect() as conn:
+            row = conn.execute(
+                f"SELECT ts, turns, {_NOW} FROM qm_sessions WHERE username = %s AND sid = %s",
+                (user, session_id),
+            ).fetchone()
+            if row is None:
+                return []
+            if row[2] - row[0] > self.ttl:
+                conn.execute(
+                    "DELETE FROM qm_sessions WHERE username = %s AND sid = %s", (user, session_id)
+                )
+                return []
+        return [(q, s) for q, s in json.loads(row[1])]
+
+    def add(self, user: str, session_id: str | None, question: str, sql: str) -> None:
+        if not session_id or self.max_turns <= 0:
+            return
+        with self.db.connect() as conn:
+            # Two hosts adding a turn to one conversation at the same moment must both survive.
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"{user}:{session_id}",))
+            row = conn.execute(
+                "SELECT turns FROM qm_sessions WHERE username = %s AND sid = %s",
+                (user, session_id),
+            ).fetchone()
+            turns = (json.loads(row[0]) if row else []) + [[question, sql]]
+            conn.execute(
+                f"INSERT INTO qm_sessions (username, sid, ts, turns) VALUES (%s, %s, {_NOW}, %s) "
+                "ON CONFLICT (username, sid) DO UPDATE SET ts = EXCLUDED.ts, turns = EXCLUDED.turns",
+                (user, session_id, json.dumps(turns[-self.max_turns :])),
+            )
+            conn.execute(
+                "DELETE FROM qm_sessions WHERE (username, sid) IN "
+                "(SELECT username, sid FROM qm_sessions ORDER BY ts DESC OFFSET %s)",
+                (self.max_sessions,),
+            )
+
+    def clear(self, user: str, session_id: str) -> None:
+        with self.db.connect() as conn:
+            conn.execute(
+                "DELETE FROM qm_sessions WHERE username = %s AND sid = %s", (user, session_id)
+            )
+
+    def clear_all(self) -> None:
+        with self.db.connect() as conn:
+            conn.execute("DELETE FROM qm_sessions")
+
+
+# --------------------------------------------------------------------------------- selection
+_shared: dict[str, object] = {}
+
+
+def shared_db(target: str):
+    """One StateDB (file) or PgStateDB (DSN) per target for the whole process."""
+    if target not in _shared:
+        _shared[target] = PgStateDB(target) if is_postgres(target) else StateDB(target)
+    return _shared[target]
+
+
+def make_rate_limiter(target: str, scope: str, limit: int):
+    db = shared_db(target)
+    return (PgRateLimiter if is_postgres(target) else SqliteRateLimiter)(db, scope, limit)
+
+
+def make_session_store(target: str, max_turns: int):
+    db = shared_db(target)
+    return (PgSessionStore if is_postgres(target) else SqliteSessionStore)(db, max_turns=max_turns)

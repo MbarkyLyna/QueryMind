@@ -77,6 +77,7 @@ _STOP = frozenset(
 _CAMEL = re.compile(r"([a-z0-9])([A-Z])")
 _WORD = re.compile(r"[a-z0-9]+")
 K1, B = 1.5, 0.75
+NAME_BONUS = 3.0  # added, scaled by the share of the table's name words found in the question
 
 
 def tokens(text: str) -> list[str]:
@@ -141,6 +142,7 @@ def rank_tables(
         for tok in tokens(past_q):
             query[tok] += 0.5
     scores = {}
+    asked = set(query)
     for table, bag in docs.items():
         length = sum(bag.values())
         s = 0.0
@@ -150,6 +152,11 @@ def rank_tables(
                 continue
             idf = math.log(1 + (n - df[tok] + 0.5) / (df[tok] + 0.5))
             s += qw * idf * tf * (K1 + 1) / (tf + K1 * (1 - B + B * length / max(avg, 1)))
+        # A table named in full ("invoice") must outrank tables that only share a word with the
+        # question ("invoice_archive"); BM25 alone favours the short, sparse ones.
+        name = set(tokens(table))
+        if name:
+            s += NAME_BONUS * (len(name & asked) / len(name)) ** 2
         scores[table] = s
     return sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
 

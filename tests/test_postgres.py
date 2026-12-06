@@ -189,12 +189,17 @@ def test_ask_endpoint_end_to_end_on_postgres(chinook, client, use_backend, monke
 
 
 # ---------- altered copies for scoring ----------
-def test_variant_copies_are_valid_smaller_and_dropped_afterwards(chinook):
-    spec = VariantSpec(count=2, admin_dsn=ADMIN_DSN)
+def test_variant_copies_are_valid_smaller_shuffled_and_dropped_afterwards(chinook):
+    spec = VariantSpec(count=2, shuffled=1, admin_dsn=ADMIN_DSN)
     full = run(chinook, "SELECT COUNT(*) FROM invoice")["rows"][0][0]
+    agree = (
+        "SELECT COUNT(*) FROM invoice i JOIN customer c ON c.customerid = i.customerid "
+        "WHERE i.billingcountry = c.country"
+    )
+    agree_full = run(chinook, agree)["rows"][0][0]
     with variant_databases(chinook, spec) as copies:
-        assert len(copies) == 2
-        for dsn in copies:  # the application login works on a copy, with the same role privileges
+        assert len(copies) == 3
+        for dsn in copies[:2]:  # rows removed; the application login works on a copy
             n = run(dsn, "SELECT COUNT(*) FROM invoice")["rows"][0][0]
             assert 0.3 * full < n < 0.8 * full
             orphans = run(
@@ -203,8 +208,22 @@ def test_variant_copies_are_valid_smaller_and_dropped_afterwards(chinook):
             )["rows"][0][0]
             assert orphans == 0
             assert run(dsn, "SELECT COUNT(*) FROM genre")["rows"][0][0] == 25  # lookup kept whole
-        a, b = (run(d, "SELECT invoiceid FROM invoice ORDER BY 1")["rows"] for d in copies)
+        a, b = (run(d, "SELECT invoiceid FROM invoice ORDER BY 1")["rows"] for d in copies[:2])
         assert a != b
+        shuffled = copies[2]  # every row kept, ordinary values moved, keys and references intact
+        assert run(shuffled, "SELECT COUNT(*) FROM invoice")["rows"][0][0] == full
+        assert run(shuffled, agree)["rows"][0][0] < agree_full / 2
+        assert (
+            run(shuffled, "SELECT SUM(total) FROM invoice")["rows"]
+            == run(chinook, "SELECT SUM(total) FROM invoice")["rows"]
+        )
+        assert (
+            run(
+                shuffled,
+                "SELECT COUNT(*) FROM invoiceline il WHERE il.invoiceid NOT IN (SELECT invoiceid FROM invoice)",
+            )["rows"][0][0]
+            == 0
+        )
     with connect(ADMIN_DSN) as conn:
         left = conn.execute(
             "SELECT datname FROM pg_database WHERE datname LIKE 'qm_it_chinook_qmvariant%'"
@@ -229,4 +248,4 @@ async def test_oracle_scores_100_percent_on_postgres_copies(chinook):
     assert s["accuracy"] == s["accuracy_strict"] == 1.0, [
         r["id"] for r in run_["records"] if not r["correct"]
     ]
-    assert all(r["variants_checked"] + r["variants_skipped"] == 3 for r in run_["records"])
+    assert all(r["variants_checked"] + r["variants_skipped"] == 4 for r in run_["records"])

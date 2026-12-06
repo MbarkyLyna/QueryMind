@@ -46,7 +46,7 @@ def count(target, table, access):
 def test_copies_are_smaller_valid_databases_and_leave_the_original_alone(access):
     tables = ("Track", "Invoice", "InvoiceLine", "Customer", "MediaType", "Genre")
     before = {t: count(CH.db_path, t, access) for t in tables}
-    with variant_databases(CH.db_path, VariantSpec(count=3, fraction=0.3)) as copies:
+    with variant_databases(CH.db_path, VariantSpec(count=3, shuffled=0, fraction=0.3)) as copies:
         assert len(copies) == 3 and len(set(copies)) == 3
         for path in copies:
             now = {t: count(path, t, access) for t in tables}
@@ -76,7 +76,9 @@ def test_nullable_references_are_cleared_and_required_ones_cascade(tmp_path):
         con.execute("INSERT INTO may VALUES (?, ?)", (i, i))
     con.commit()
     con.close()
-    with variant_databases(str(db), VariantSpec(count=1, fraction=0.5, min_rows=0)) as (copy,):
+    with variant_databases(str(db), VariantSpec(count=1, shuffled=0, fraction=0.5, min_rows=0)) as (
+        copy,
+    ):
         c = sqlite3.connect(copy)
         parents = c.execute("SELECT COUNT(*) FROM parent").fetchone()[0]
         assert parents == 50
@@ -95,7 +97,7 @@ def test_nullable_references_are_cleared_and_required_ones_cascade(tmp_path):
 
 
 def test_copies_are_reproducible_and_temporary(access):
-    spec = VariantSpec(count=2, seed=7)
+    spec = VariantSpec(count=2, shuffled=0, seed=7)
     with variant_databases(CH.db_path, spec) as first:
         a = rows("SELECT TrackId FROM Track ORDER BY 1", access, first[0])
     with variant_databases(CH.db_path, spec) as second:
@@ -114,7 +116,9 @@ def test_a_table_is_never_emptied(tmp_path):
     )
     con.commit()
     con.close()
-    with variant_databases(str(db), VariantSpec(count=1, fraction=0.9, min_rows=0)) as (copy,):
+    with variant_databases(str(db), VariantSpec(count=1, shuffled=0, fraction=0.9, min_rows=0)) as (
+        copy,
+    ):
         c = sqlite3.connect(copy)
         assert c.execute("SELECT COUNT(*) FROM one").fetchone()[0] == 1
         assert c.execute("SELECT COUNT(*) FROM two").fetchone()[0] == 1
@@ -122,9 +126,9 @@ def test_a_table_is_never_emptied(tmp_path):
 
 
 def test_zero_variants_and_bad_specs():
-    with variant_databases(CH.db_path, VariantSpec(count=0)) as copies:
+    with variant_databases(CH.db_path, VariantSpec(count=0, shuffled=0)) as copies:
         assert copies == []
-    for bad in (dict(fraction=0), dict(fraction=1), dict(count=-1)):
+    for bad in (dict(fraction=0), dict(fraction=1), dict(count=-1), dict(shuffled=-1)):
         with pytest.raises(ValueError):
             VariantSpec(**bad)
 
@@ -135,6 +139,33 @@ def test_postgres_copies_need_an_admin_connection():
         variant_databases("postgresql://u:p@localhost:5432/qm", VariantSpec()),
     ):
         pass
+
+
+def test_shuffled_copy_keeps_keys_and_moves_ordinary_values(access):
+    from collections import Counter
+
+    with variant_databases(CH.db_path, VariantSpec(count=0, shuffled=1)) as (copy,):
+        orig, dup = sqlite3.connect(CH.db_path), sqlite3.connect(copy)
+
+        def column(con, table, col):
+            return [r[0] for r in con.execute(f"SELECT {col} FROM {table} ORDER BY rowid")]
+
+        assert dup.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert dup.execute("PRAGMA foreign_key_check").fetchall() == []
+        for table, col in (
+            ("Track", "TrackId"),
+            ("Invoice", "CustomerId"),
+            ("Invoice", "InvoiceId"),
+        ):
+            assert column(dup, table, col) == column(orig, table, col)  # keys do not move
+        for table, col in (("Invoice", "BillingCountry"), ("Invoice", "Total"), ("Track", "Name")):
+            a, b = column(orig, table, col), column(dup, table, col)
+            assert Counter(a) == Counter(b) and a != b  # same values, other rows
+        same = "SELECT COUNT(*) FROM Invoice i JOIN Customer c USING (CustomerId) WHERE i.BillingCountry = c.Country"
+        assert orig.execute(same).fetchone()[0] == 412
+        assert dup.execute(same).fetchone()[0] < 100  # the two columns no longer agree
+        orig.close()
+        dup.close()
 
 
 # ------------------------------------------------------------------------------- judging answers
@@ -160,7 +191,21 @@ def test_an_extra_join_on_a_required_key_is_equivalent_and_accepted(access):
         v = judge(
             gold, pred, rows(gold, access), rows(pred, access), False, "sqlite", access, copies
         )
-    assert v.lenient and v.strict and v.checked == 3
+    assert v.lenient and v.strict and v.checked == 4
+
+
+def test_columns_that_agree_only_by_accident_are_told_apart(access):
+    """Customer.Country equals Invoice.BillingCountry for every invoice today. They are different
+    facts, and a shuffled copy shows it."""
+    gold = "SELECT BillingCountry, SUM(Total) FROM Invoice GROUP BY BillingCountry"
+    pred = ("SELECT c.Country, SUM(i.Total) FROM Invoice i JOIN Customer c "
+            "ON c.CustomerId = i.CustomerId GROUP BY c.Country")  # fmt: skip
+    assert sorted(rows(gold, access)) == sorted(rows(pred, access))
+    with variant_databases(CH.db_path, VariantSpec(count=0, shuffled=1)) as copies:
+        v = judge(
+            gold, pred, rows(gold, access), rows(pred, access), False, "sqlite", access, copies
+        )
+    assert v.original and not v.lenient
 
 
 def test_a_correct_rewrite_matches_on_every_copy(access):
@@ -171,7 +216,7 @@ def test_a_correct_rewrite_matches_on_every_copy(access):
             gold, pred, rows(gold, access), rows(pred, access), False, "sqlite", access, copies
         )
     assert (v.original, v.lenient, v.strict) == (True, True, False)  # columns swapped
-    assert v.checked == 3 and v.skipped == 0
+    assert v.checked == 4 and v.skipped == 0
 
 
 def make_db(path, ddl):
@@ -276,7 +321,7 @@ async def test_oracle_scores_100_percent_on_every_copy(name, demo_db):
         )  # fmt: skip
     s = run["summary"]
     assert s["accuracy"] == s["accuracy_strict"] == s["accuracy_original"] == 1.0
-    assert all(r["variants_checked"] + r["variants_skipped"] == 3 for r in run["records"])
+    assert all(r["variants_checked"] + r["variants_skipped"] == 4 for r in run["records"])
 
 
 class Scripted:
@@ -346,3 +391,16 @@ def test_table_shows_strict_and_original_columns_and_dashes_for_old_runs():
     assert "Strict columns" in lines[0] and "Original DB only" in lines[0]
     assert "| 0% | 100% |" in lines[2] and "| - | - |" in lines[3]
     assert lines[0].count("|") == lines[1].count("|") == lines[2].count("|")
+
+
+# ------------------------------------------------------------------------------- the gold sets
+@pytest.mark.parametrize("name", ["chinook", "demo"])
+def test_no_gold_query_depends_on_how_ties_are_broken(name, demo_db):
+    """A gold query that cuts through tied values would make a correct answer look wrong."""
+    ds = DATASETS[name]
+    target = demo_db if name == "demo" else ds.db_path
+    schema = load_schema(target)
+    full = resolve_access({t: None for t in schema.tables}, schema)
+    for q in load_questions(ds.questions_path):
+        width = len(execute_readonly(q["gold_sql"], full, target, max_rows=100000)["columns"])
+        assert tie_effect(q["gold_sql"], width, "sqlite", full, target, None) == "none", q["id"]

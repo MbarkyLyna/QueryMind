@@ -233,18 +233,30 @@ def update_readme(path: Path, table: str, meta: str, dataset: str = "demo") -> b
 
 
 def variant_label(spec: VariantSpec) -> dict:
-    return {"count": spec.count, "fraction": spec.fraction, "seed": spec.seed}
+    return {
+        "count": spec.count,
+        "shuffled": spec.shuffled,
+        "fraction": spec.fraction,
+        "seed": spec.seed,
+    }
 
 
 def describe_scoring(spec: VariantSpec) -> str:
-    if spec.count == 0:
+    if spec.count + spec.shuffled == 0:
         return "compared on the real database only"
+    copies = []
+    if spec.count:
+        copies.append(
+            f"{spec.count} copies with {spec.fraction:.0%} of each table's rows removed "
+            "(foreign keys kept valid)"
+        )
+    if spec.shuffled:
+        copies.append(f"{spec.shuffled} with column values shuffled between rows")
     return (
-        f"correct only if the result matches on the real database and on {spec.count} altered "
-        f"copies with {spec.fraction:.0%} of each table's rows removed (seeds {spec.seed}"
-        f"-{spec.seed + spec.count - 1}); floats compared to 6 significant digits. "
-        "'Strict columns' also requires the columns in gold order; 'Original DB only' is the "
-        "same answers checked on the real database alone"
+        "correct only if the result matches on the real database and on "
+        + " and ".join(copies)
+        + "; floats compared to 6 significant digits. 'Strict columns' also requires the columns "
+        "in gold order; 'Original DB only' is the same answers checked on the real database alone"
     )
 
 
@@ -324,6 +336,7 @@ async def main_async(args) -> None:
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     spec = VariantSpec(
         count=args.variants,
+        shuffled=args.variant_shuffled,
         fraction=args.variant_fraction,
         seed=args.variant_seed,
         admin_dsn=args.variant_admin_dsn or os.getenv("QUERYMIND_EVAL_PG_ADMIN_DSN"),
@@ -446,10 +459,16 @@ def main() -> None:
         "--variants",
         type=int,
         default=3,
-        help="altered database copies an answer must also match on (0 = real database only)",
+        help="copies with rows removed that an answer must also match on",
     )
     p.add_argument(
         "--variant-fraction", type=float, default=0.3, help="share of rows removed per table"
+    )
+    p.add_argument(
+        "--variant-shuffled",
+        type=int,
+        default=1,
+        help="copies with column values shuffled between rows (0 = none)",
     )
     p.add_argument("--variant-seed", type=int, default=1, help="copy i uses seed + i")
     p.add_argument(

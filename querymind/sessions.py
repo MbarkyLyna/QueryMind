@@ -47,11 +47,11 @@ class SessionStore:
 
 
 def make_session_store(max_turns: int):
-    """Durable store when STATE_DB is set (survives restarts, shared by workers), else memory."""
+    """Durable store when STATE_DB is set (a file or a PostgreSQL DSN), else memory."""
     from querymind.config import settings
 
     if settings.state_db:
-        from querymind.state import SqliteSessionStore, shared_db
+        from querymind.state import make_session_store as durable
 
-        return SqliteSessionStore(shared_db(settings.state_db), max_turns=max_turns)
+        return durable(settings.state_db, max_turns)
     return SessionStore(max_turns=max_turns)

@@ -5,6 +5,12 @@ count, the same top row. Removing a random share of the rows (30 % by default) c
 answers, and a query that only matched by coincidence stops matching. An answer is therefore
 correct only if its result matches the gold result on the real database and on every copy.
 
+A second kind of copy keeps every row but shuffles the values of each ordinary column among the
+rows of its table (keys, foreign keys and unique columns stay as they are). Two columns that
+happen to agree in the real data, such as `Customer.Country` and `Invoice.BillingCountry`, or a
+stored total and the sum of its parts, stop agreeing, so a query that used the wrong one stops
+matching. Removing rows cannot do that.
+
 A copy must be a database the schema allows. Deleting rows table by table would leave invoices
 whose customer is gone, and then an unnecessary `JOIN Customer` would look wrong although it
 changes nothing on any valid database. So after the random removal the foreign keys are repaired:
@@ -47,15 +53,16 @@ class VariantError(RuntimeError):
 
 @dataclass(frozen=True)
 class VariantSpec:
-    count: int = 3  # altered copies; 0 = score on the real database only
+    count: int = 3  # copies with rows removed
+    shuffled: int = 1  # copies with column values shuffled; count = shuffled = 0: real data only
     fraction: float = 0.3  # share of each table's rows removed before the foreign keys are repaired
-    seed: int = 1  # copy i uses seed + i, so a run is reproducible
+    seed: int = 1  # copy i uses seed + i (shuffled copies continue the numbering)
     min_rows: int = 30  # smaller (lookup) tables are kept whole: see _thin_sqlite
     admin_dsn: str | None = None  # PostgreSQL only: a superuser, to create the copies
 
     def __post_init__(self) -> None:
-        if self.count < 0:
-            raise ValueError("count must be >= 0")
+        if self.count < 0 or self.shuffled < 0:
+            raise ValueError("count and shuffled must be >= 0")
         if not 0 < self.fraction < 1:
             raise ValueError("fraction must be between 0 and 1 (exclusive)")
         if self.min_rows < 0:
@@ -168,6 +175,68 @@ def _thin_sqlite(source: str, dest: Path, spec: VariantSpec, seed: int) -> None:
         dst.close()
 
 
+def _locked_columns_sqlite(conn: sqlite3.Connection, tables: list[str]) -> set[tuple[str, str]]:
+    """Columns whose values must stay where they are: keys, references, unique columns."""
+    locked: set[tuple[str, str]] = set()
+    for fk in _sqlite_foreign_keys(conn, tables):
+        locked |= {(fk.child.lower(), c.lower()) for c in fk.cols}
+        locked |= {(fk.parent.lower(), c.lower()) for c in fk.parent_cols}
+    for table in tables:
+        for col in conn.execute(f"PRAGMA table_xinfo({_quote(table)})"):
+            if col[5] or col[6]:  # primary key; hidden or generated
+                locked.add((table.lower(), col[1].lower()))
+        for index in conn.execute(f"PRAGMA index_list({_quote(table)})"):
+            if index[2]:  # unique
+                for col in conn.execute(f"PRAGMA index_info({_quote(index[1])})"):
+                    locked.add((table.lower(), col[2].lower()))
+    return locked
+
+
+def _shuffle_sqlite(source: str, dest: Path, seed: int) -> None:
+    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    dst = sqlite3.connect(dest)
+    try:
+        src.backup(dst)
+    finally:
+        src.close()
+    try:
+        tables = sorted(
+            r[0]
+            for r in dst.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
+        )
+        locked = _locked_columns_sqlite(dst, tables)
+        rng = random.Random(seed)
+        for table in tables:
+            columns = [
+                c[1]
+                for c in dst.execute(f"PRAGMA table_info({_quote(table)})")
+                if (table.lower(), c[1].lower()) not in locked
+            ]
+            try:
+                ids = [r[0] for r in dst.execute(f"SELECT rowid FROM {_quote(table)} ORDER BY 1")]
+            except sqlite3.OperationalError as exc:  # WITHOUT ROWID
+                raise VariantError(f"Cannot shuffle {table!r}: {exc}") from exc
+            if len(ids) < 2:
+                continue
+            for col in columns:
+                values = [
+                    r[0]
+                    for r in dst.execute(
+                        f"SELECT {_quote(col)} FROM {_quote(table)} ORDER BY rowid"
+                    )
+                ]
+                rng.shuffle(values)
+                dst.executemany(
+                    f"UPDATE {_quote(table)} SET {_quote(col)} = ? WHERE rowid = ?",
+                    list(zip(values, ids, strict=True)),
+                )
+        dst.commit()
+    finally:
+        dst.close()
+
+
 @contextlib.contextmanager
 def _sqlite_variants(source: str, spec: VariantSpec) -> Iterator[list[str]]:
     with tempfile.TemporaryDirectory(prefix="querymind_variants_") as tmp:
@@ -175,6 +244,10 @@ def _sqlite_variants(source: str, spec: VariantSpec) -> Iterator[list[str]]:
         for i in range(spec.count):
             path = Path(tmp) / f"variant{i + 1}.db"
             _thin_sqlite(source, path, spec, spec.seed + i)
+            paths.append(str(path))
+        for j in range(spec.shuffled):
+            path = Path(tmp) / f"shuffled{j + 1}.db"
+            _shuffle_sqlite(source, path, spec.seed + spec.count + j)
             paths.append(str(path))
         yield paths
 
@@ -242,6 +315,43 @@ def _thin_postgres(admin_dsn: str, name: str, spec: VariantSpec, salt: str) -> N
         conn.commit()
 
 
+def _shuffle_postgres(admin_dsn: str, name: str, salt: str) -> None:
+    from psycopg import sql
+
+    from querymind.pgtools import connect
+
+    with connect(_with_database(admin_dsn, name)) as conn:
+        columns = conn.execute(
+            """
+            SELECT c.relname, a.attname
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0
+                 AND NOT a.attisdropped AND a.attgenerated = ''
+            WHERE c.relkind = 'r'
+              AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid
+                              AND (i.indisunique OR i.indisprimary) AND a.attnum = ANY (i.indkey))
+              AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.contype = 'f'
+                              AND ((k.conrelid = c.oid AND a.attnum = ANY (k.conkey))
+                                OR (k.confrelid = c.oid AND a.attnum = ANY (k.confkey))))
+            ORDER BY c.relname, a.attnum
+            """
+        ).fetchall()
+        for table, column in columns:
+            conn.execute(
+                sql.SQL(
+                    "UPDATE {t} AS u SET {c} = s.v FROM ("
+                    "SELECT a.id, b.v FROM "
+                    "(SELECT ctid AS id, row_number() OVER (ORDER BY ctid) AS rn FROM {t}) a "
+                    "JOIN (SELECT {c} AS v, row_number() OVER "
+                    "(ORDER BY md5(coalesce({c}::text, '') || ctid::text || %s)) AS rn FROM {t}) b "
+                    "USING (rn)) s WHERE u.ctid = s.id"
+                ).format(t=sql.Identifier("public", table), c=sql.Identifier(column)),
+                (f"{salt}:{table}.{column}",),
+            )
+        conn.commit()
+
+
 @contextlib.contextmanager
 def _postgres_variants(dsn: str, spec: VariantSpec) -> Iterator[list[str]]:
     """Copy the database (CREATE DATABASE ... TEMPLATE keeps tables, grants and policies)."""
@@ -257,7 +367,7 @@ def _postgres_variants(dsn: str, spec: VariantSpec) -> Iterator[list[str]]:
     from querymind.pgtools import connect
 
     base = urlsplit(dsn).path.lstrip("/")
-    names = [f"{base}_qmvariant{i + 1}" for i in range(spec.count)]
+    names = [f"{base}_qmvariant{i + 1}" for i in range(spec.count + spec.shuffled)]
     drop = sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)")
     admin = connect(_with_database(spec.admin_dsn, "postgres"))
     admin.autocommit = True
@@ -277,7 +387,10 @@ def _postgres_variants(dsn: str, spec: VariantSpec) -> Iterator[list[str]]:
                     f"Cannot copy {base!r} while other sessions are connected to it "
                     "(stop the web app, or any open psql/pgAdmin session, and retry)."
                 ) from exc
-            _thin_postgres(spec.admin_dsn, name, spec, f"{spec.seed + i}")
+            if i < spec.count:
+                _thin_postgres(spec.admin_dsn, name, spec, f"{spec.seed + i}")
+            else:
+                _shuffle_postgres(spec.admin_dsn, name, f"{spec.seed + i}")
         yield [_with_database(dsn, n) for n in names]
     finally:
         for name in made:  # a copy that survives is dropped at the start of the next run
@@ -288,8 +401,8 @@ def _postgres_variants(dsn: str, spec: VariantSpec) -> Iterator[list[str]]:
 
 @contextlib.contextmanager
 def variant_databases(target: str, spec: VariantSpec) -> Iterator[list[str]]:
-    """Yield the targets (SQLite paths or PostgreSQL DSNs) of `spec.count` altered copies."""
-    if spec.count == 0:
+    """Yield the targets (SQLite paths or PostgreSQL DSNs) of the altered copies."""
+    if spec.count + spec.shuffled == 0:
         yield []
     elif is_postgres(target):
         with _postgres_variants(target, spec) as targets:

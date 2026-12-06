@@ -39,11 +39,11 @@ class RateLimiter:
 
 
 def make_limiter(scope: str, limit: int):
-    """Durable limiter (shared by workers, survives restarts) when STATE_DB is set, else memory."""
+    """Durable limiter when STATE_DB is set (a file or a PostgreSQL DSN), else memory."""
     from querymind.config import settings
 
     if settings.state_db:
-        from querymind.state import SqliteRateLimiter, shared_db
+        from querymind.state import make_rate_limiter
 
-        return SqliteRateLimiter(shared_db(settings.state_db), scope, limit)
+        return make_rate_limiter(settings.state_db, scope, limit)
     return RateLimiter(limit)

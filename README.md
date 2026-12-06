@@ -9,10 +9,10 @@ Ask your database questions in plain language. A **local, open-source LLM** (Oll
 
 ## Results
 
-Demo database (60 customers, 300 orders; 51 questions). Chinook (a music store, 11 tables, 44 questions) is reported separately below.
+Demo database (60 customers, 300 orders; 51 questions). Chinook (a music store, 11 tables, 100 questions) is reported separately below.
 
 <!-- RESULTS:demo:START -->
-_Dataset: demo. Updated 20261206; 51 questions in the latest run; execution accuracy (result sets compared, not SQL text): correct only if the result matches on the real database and on 3 altered copies with 30% of each table's rows removed (seeds 1-3); floats compared to 6 significant digits. 'Strict columns' also requires the columns in gold order; 'Original DB only' is the same answers checked on the real database alone. Latest result file per configuration. Raw per-question output: `eval_results/`._
+_Dataset: demo. Updated 20261206; 51 questions in the latest run; execution accuracy (result sets compared, not SQL text): correct only if the result matches on the real database and on 3 copies with 30% of each table's rows removed (foreign keys kept valid) and 1 with column values shuffled between rows; floats compared to 6 significant digits. 'Strict columns' also requires the columns in gold order; 'Original DB only' is the same answers checked on the real database alone. Latest result file per configuration. Raw per-question output: `eval_results/`._
 
 | Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | Strict columns | Original DB only | No-repair | Easy | Medium | Hard | Flagged | Acc. unflagged | s/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -29,35 +29,35 @@ _Dataset: demo. Updated 20261206; 51 questions in the latest run; execution accu
 Chinook on SQLite:
 
 <!-- RESULTS:chinook:START -->
-_Dataset: chinook. Updated 20261206; 44 questions in the latest run; execution accuracy (result sets compared, not SQL text): correct only if the result matches on the real database and on 3 altered copies with 30% of each table's rows removed (seeds 1-3); floats compared to 6 significant digits. 'Strict columns' also requires the columns in gold order; 'Original DB only' is the same answers checked on the real database alone. Latest result file per configuration. Raw per-question output: `eval_results/`._
+_Dataset: chinook. Updated 20261206; 100 questions in the latest run; execution accuracy (result sets compared, not SQL text): correct only if the result matches on the real database and on 3 copies with 30% of each table's rows removed (foreign keys kept valid) and 1 with column values shuffled between rows; floats compared to 6 significant digits. 'Strict columns' also requires the columns in gold order; 'Original DB only' is the same answers checked on the real database alone. Latest result file per configuration. Raw per-question output: `eval_results/`._
 
 | Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | Strict columns | Original DB only | No-repair | Easy | Medium | Hard | Flagged | Acc. unflagged | s/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qwen2.5-coder:1.5b | v1 | 0 | 1 | **61%** (27/44; 47%-74%) | 61% | 61% | 61% | 100% | 68% | 27% | 2 | 64% | 1.3 |
-| qwen2.5-coder:1.5b | v1 | 2 | 1 | **64%** (28/44; 49%-76%) | 64% | 64% | 61% | 100% | 74% | 27% | 2 | 67% | 2.1 |
-| qwen2.5-coder:1.5b | v2 | 0 | 1 | **66%** (29/44; 51%-78%) | 66% | 68% | 66% | 100% | 79% | 27% | 1 | 67% | 1.3 |
-| qwen2.5-coder:1.5b | v2 | 2 | 1 | **66%** (29/44; 51%-78%) | 66% | 68% | 66% | 100% | 79% | 27% | 1 | 67% | 2.9 |
-| qwen2.5-coder:7b | v1 | 0 | 1 | **84%** (37/44; 71%-92%) | 84% | 84% | 84% | 100% | 100% | 53% | 0 | 84% | 9.6 |
-| qwen2.5-coder:7b | v1 | 2 | 1 | **84%** (37/44; 71%-92%) | 84% | 84% | 84% | 100% | 100% | 53% | 0 | 84% | 12.9 |
-| qwen2.5-coder:7b | v2 | 0 | 1 | **82%** (36/44; 68%-90%) | 82% | 82% | 82% | 100% | 89% | 60% | 1 | 84% | 11.3 |
-| qwen2.5-coder:7b | v2 | 2 | 1 | **84%** (37/44; 71%-92%) | 84% | 84% | 82% | 100% | 89% | 67% | 0 | 84% | 15.7 |
+| qwen2.5-coder:1.5b | v1 | 0 | 1 | **67%** (67/100; 57%-75%) | 67% | 69% | 67% | 95% | 72% | 39% | 3 | 69% | 0.8 |
+| qwen2.5-coder:1.5b | v1 | 2 | 1 | **70%** (70/100; 60%-78%) | 70% | 72% | 67% | 95% | 79% | 39% | 3 | 72% | 1.4 |
+| qwen2.5-coder:1.5b | v2 | 0 | 1 | **68%** (68/100; 58%-76%) | 68% | 71% | 68% | 91% | 77% | 39% | 2 | 69% | 0.9 |
+| qwen2.5-coder:1.5b | v2 | 2 | 1 | **68%** (68/100; 58%-76%) | 68% | 71% | 68% | 91% | 77% | 39% | 2 | 69% | 1.7 |
+| qwen2.5-coder:7b | v1 | 0 | 1 | **86%** (86/100; 78%-91%) | 86% | 86% | 86% | 100% | 96% | 61% | 1 | 87% | 8.0 |
+| qwen2.5-coder:7b | v1 | 2 | 1 | **87%** (87/100; 79%-92%) | 87% | 87% | 86% | 100% | 96% | 65% | 0 | 87% | 9.7 |
+| qwen2.5-coder:7b | v2 | 0 | 1 | **84%** (84/100; 76%-90%) | 84% | 85% | 84% | 95% | 91% | 65% | 1 | 85% | 8.7 |
+| qwen2.5-coder:7b | v2 | 2 | 1 | **86%** (86/100; 78%-91%) | 86% | 87% | 84% | 95% | 94% | 68% | 0 | 86% | 10.9 |
 <!-- RESULTS:chinook:END -->
 
 Chinook on PostgreSQL:
 
 <!-- RESULTS:chinook-pg:START -->
-_Dataset: chinook-pg. Updated 20261206; 44 questions in the latest run; execution accuracy (result sets compared, not SQL text): correct only if the result matches on the real database and on 3 altered copies with 30% of each table's rows removed (seeds 1-3); floats compared to 6 significant digits. 'Strict columns' also requires the columns in gold order; 'Original DB only' is the same answers checked on the real database alone. Latest result file per configuration. Raw per-question output: `eval_results/`._
+_Dataset: chinook-pg. Updated 20261206; 100 questions in the latest run; execution accuracy (result sets compared, not SQL text): correct only if the result matches on the real database and on 3 copies with 30% of each table's rows removed (foreign keys kept valid) and 1 with column values shuffled between rows; floats compared to 6 significant digits. 'Strict columns' also requires the columns in gold order; 'Original DB only' is the same answers checked on the real database alone. Latest result file per configuration. Raw per-question output: `eval_results/`._
 
 | Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | Strict columns | Original DB only | No-repair | Easy | Medium | Hard | Flagged | Acc. unflagged | s/question |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| qwen2.5-coder:1.5b | v1 | 0 | 1 | **66%** (29/44; 51%-78%) | 66% | 66% | 66% | 100% | 63% | 47% | 2 | 69% | 1.1 |
-| qwen2.5-coder:1.5b | v1 | 2 | 1 | **70%** (31/44; 56%-82%) | 70% | 70% | 66% | 100% | 68% | 53% | 2 | 74% | 1.6 |
-| qwen2.5-coder:1.5b | v2 | 0 | 1 | **57%** (25/44; 42%-70%) | 57% | 61% | 57% | 100% | 58% | 27% | 1 | 58% | 1.2 |
-| qwen2.5-coder:1.5b | v2 | 2 | 1 | **59%** (26/44; 44%-72%) | 59% | 64% | 57% | 100% | 58% | 33% | 1 | 60% | 2.5 |
-| qwen2.5-coder:7b | v1 | 0 | 1 | **84%** (37/44; 71%-92%) | 84% | 84% | 84% | 100% | 84% | 73% | 0 | 84% | 9.1 |
-| qwen2.5-coder:7b | v1 | 2 | 1 | **86%** (38/44; 73%-94%) | 86% | 86% | 84% | 100% | 84% | 80% | 0 | 86% | 9.5 |
-| qwen2.5-coder:7b | v2 | 0 | 1 | **84%** (37/44; 71%-92%) | 84% | 84% | 84% | 100% | 84% | 73% | 1 | 86% | 10.2 |
-| qwen2.5-coder:7b | v2 | 2 | 1 | **86%** (38/44; 73%-94%) | 86% | 86% | 84% | 100% | 84% | 80% | 0 | 86% | 11.2 |
+| qwen2.5-coder:1.5b | v1 | 0 | 1 | **69%** (69/100; 59%-77%) | 69% | 71% | 69% | 95% | 70% | 48% | 3 | 71% | 1.0 |
+| qwen2.5-coder:1.5b | v1 | 2 | 1 | **74%** (74/100; 65%-82%) | 74% | 76% | 69% | 95% | 77% | 55% | 3 | 76% | 1.5 |
+| qwen2.5-coder:1.5b | v2 | 0 | 1 | **67%** (67/100; 57%-75%) | 67% | 70% | 67% | 95% | 74% | 35% | 2 | 68% | 1.2 |
+| qwen2.5-coder:1.5b | v2 | 2 | 1 | **68%** (68/100; 58%-76%) | 68% | 71% | 67% | 95% | 74% | 39% | 2 | 69% | 2.1 |
+| qwen2.5-coder:7b | v1 | 0 | 1 | **89%** (89/100; 81%-94%) | 89% | 89% | 89% | 100% | 94% | 74% | 2 | 91% | 7.8 |
+| qwen2.5-coder:7b | v1 | 2 | 1 | **92%** (92/100; 85%-96%) | 92% | 92% | 89% | 100% | 94% | 84% | 0 | 92% | 8.3 |
+| qwen2.5-coder:7b | v2 | 0 | 1 | **87%** (87/100; 79%-92%) | 87% | 88% | 87% | 100% | 87% | 77% | 1 | 88% | 9.3 |
+| qwen2.5-coder:7b | v2 | 2 | 1 | **89%** (89/100; 81%-94%) | 89% | 90% | 87% | 100% | 89% | 81% | 0 | 89% | 9.8 |
 <!-- RESULTS:chinook-pg:END -->
 
 ### Findings (demo database)
@@ -82,9 +82,9 @@ Temperature 0, one local machine, identical questions across configurations, so 
 
 ### Validity
 
-Gold questions were written by the author against these schemas, 51 and 44 questions respectively. Confidence intervals are about 12 points wide, so only the differences marked above are supported. The numbers describe this pipeline on these databases; they are not a general text-to-SQL benchmark result.
+Gold questions were written by the author against these schemas, 51 and 100 questions respectively. Confidence intervals are roughly ±8 to ±13 points on the demo set and ±8 to ±10 on Chinook, so only the differences marked above are supported. The numbers describe this pipeline on these databases; they are not a general text-to-SQL benchmark result.
 
-Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox on both datasets and both engines, and every gold query returns the same result on SQLite and PostgreSQL. This runs in CI.
+Harness self-check (no LLM involved): an oracle that returns the gold SQL scores 100% through the full validator and sandbox on both datasets and both engines, and every gold query returns the same result on SQLite and PostgreSQL, and the oracle also scores 100% on every altered copy of the database used for scoring. This runs in CI.
 
 ## Quick start
 
@@ -113,7 +113,7 @@ Demo keys (public, for the demo only; replace before any real use):
 | Dataset | What | Questions | Setup |
 |---|---|---|---|
 | `demo` | generated fake shop (5 tables) | 51 | `scripts/create_demo_db.py` |
-| `chinook` | music store (11 tables, CamelCase names, `NVARCHAR`, `DATETIME`, composite keys) | 44 | shipped in `datasets/chinook/` |
+| `chinook` | music store (11 tables, CamelCase names, `NVARCHAR`, `DATETIME`, composite keys) | 100 | shipped in `datasets/chinook/` |
 
 To run the app on Chinook instead of the demo, put this in `.env`:
 
@@ -160,10 +160,11 @@ uv run python -m querymind.evaluation --dataset chinook --db postgresql://qm_app
 uv run python scripts/show_failures.py q36 q37 q46
 ```
 
-- **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored (a *strict columns* figure is reported beside it); floats are compared to 6 significant digits. An answer counts only if its result matches the gold result on the real database **and** on 3 altered copies of it, each with about 30% of every table's rows removed at random (tables under 30 rows are kept whole) and the foreign keys repaired so each copy is a valid database: rows that pointed at a removed row are removed too, nullable references are set to NULL. A query that matches on the real data only by chance (a join that happens to drop nothing, a count that happens to coincide) fails on a copy. If removing rows makes the gold result depend on how ties are broken (`ORDER BY ... LIMIT` cutting through equal values) that copy is skipped for that question. *Original DB only* is the same answers scored on the real database alone, which is how earlier versions of this table were scored.
+- **Metric**: execution accuracy. Row order is ignored unless the gold query has `ORDER BY`; column order is ignored (a *strict columns* figure is reported beside it); floats are compared to 6 significant digits. An answer counts only if its result matches the gold result on the real database **and** on four altered copies of it, each a valid database (primary keys, foreign keys and unique columns hold). Three copies have about 30% of every table's rows removed at random (tables under 30 rows are kept whole; rows that pointed at a removed row are removed too, nullable references are set to NULL). One copy keeps every row but shuffles the values of each ordinary column among the rows of its table. A query that matches on the real data only by chance (a join that happens to drop nothing, a count that happens to coincide, `Customer.Country` used where `Invoice.BillingCountry` was meant) fails on a copy. If a copy makes the gold result depend on how ties are broken (`ORDER BY ... LIMIT` cutting through equal values) that copy is skipped for that question. *Original DB only* is the same answers scored on the real database alone, which is how earlier versions of this table were scored.
 - **Outcome per question**: `correct`, `coincidental` (matched on the real database, differs on an altered copy), `wrong_result`, `empty_wrong` (returned nothing, should have), `rejected`, `execution_error`, `cannot_answer`, `llm_error`.
 - **Also reported**: accuracy with zero repairs, answers flagged for review, accuracy of unflagged answers, seconds per question, 95% Wilson interval.
-- `--variants N` (default 3), `--variant-fraction` and `--variant-seed` control the altered copies (`--variants 0` scores on the real database only; PostgreSQL needs `--variant-admin-dsn` with a superuser DSN to create them). `--rescore` scores the saved predictions of the latest results again without calling the model. `--samples N` enables self-consistency. `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout. `--update-readme` rewrites the table of that dataset and engine from the latest result file per configuration.
+- `--variants N` (default 3) sets the copies with rows removed, `--variant-shuffled N` (default 1) the copies with shuffled values, `--variant-fraction` and `--variant-seed` their parameters; `--variants 0 --variant-shuffled 0` scores on the real database only. PostgreSQL needs `--variant-admin-dsn` (or `QUERYMIND_EVAL_PG_ADMIN_DSN`), a superuser DSN used to create and drop the copies, and no other session connected to the database. `--rescore` scores the saved predictions of the latest results again without calling the model. `--samples N` enables self-consistency. `--backend oracle` runs the harness without an LLM. `--empty-retry` enables the retry-on-empty step. `--difficulty` and `--limit` give quick runs. `--timeout` sets the per-call model timeout. `--update-readme` rewrites the table of that dataset and engine from the latest result file per configuration.
+- **Retrieval check** (no model): `uv run python -m querymind.evaluation.retrieval_bench` builds a 311-table schema from Chinook plus generated tables, 60 of them named to look like the real ones, and reports for how many gold questions the retrieval step shows every table the answer needs, before and after the widening retry.
 
 Prompt versions (`querymind/prompts.py`): `v1` bare DDL baseline; `v2` adds column descriptions, sample values, business rules, engine-specific SQL hints, few-shot examples and follow-up handling. Few-shot examples and rules live in each dataset's `schema_notes.yaml`. Both are shown to a role only if they refer to tables that role can see, and a test checks that no table or column hidden from a role appears anywhere in its prompt.
 
@@ -254,7 +255,7 @@ querymind.example.com {
 uv run uvicorn querymind.main:app --host 127.0.0.1 --port 8000
 ```
 
-Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), use a database account that can only read, and keep `.env` and `logs/` out of version control. Set `QUERYMIND_ENV=production` and `TRUSTED_PROXIES=127.0.0.1/32`. Sessions and rate limits live in `STATE_DB`, so several workers on one host are fine.
+Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`), use a database account that can only read, and keep `.env` and `logs/` out of version control. Set `QUERYMIND_ENV=production` and `TRUSTED_PROXIES=127.0.0.1/32`. Sessions and rate limits live in `STATE_DB`: a SQLite file is enough for several workers on one host; set it to a `postgresql://` DSN when several hosts serve the same users.
 
 ## Project layout
 
@@ -262,7 +263,7 @@ Before exposing it: replace the demo keys (`uv run python scripts/hash_key.py`),
 querymind/              app: main, pipeline, llm, prompts, validator, guards, db, schema, engines,
                         pgtools, dialects, auth, ratelimit, sessions, audit
 querymind/evaluation/   demo gold questions, metrics, runner (python -m querymind.evaluation)
-datasets/chinook/       Chinook database, notes, access config, 44 gold questions, license
+datasets/chinook/       Chinook database, notes, access config, 100 gold questions, license
 config/                 demo access.yaml and schema_notes.yaml
 scripts/                create_demo_db, hash_key, show_failures, sqlite_to_postgres, pg_setup_roles
 tests/                  LLM mocked; PostgreSQL tests run when a server is available
@@ -294,14 +295,14 @@ Each earlier limitation, what was done, and what remains. Anything marked **not 
 
 | Limitation | Now | What remains |
 |---|---|---|
-| Whole schema in every prompt | `querymind/retrieval.py`: when the role's schema exceeds `SCHEMA_PROMPT_BUDGET_CHARS`, tables are ranked (BM25 over names split at snake/CamelCase, notes, value hints), completed with FK parents and bridge tables, and always include tables used earlier in the conversation. If the model names something it was not shown, the retry sees more. Schemas under the budget (both shipped datasets) are rendered exactly as before. | Not measured on a large schema: no gold set exists for one here. Run `--import-benchmark` on a big database before trusting recall. |
-| No row-level security | `where:` per role and table in `access.yaml`, with per-user `attrs`. SQLite: every reference to a filtered table is wrapped in its predicate. PostgreSQL: native policies created by `pg_setup_roles.py`. Value hints are suppressed on filtered tables so they cannot leak other rows. | Predicate columns are readable by the SQLite engine layer even when the role cannot select them (the validator still forbids naming them). The PostgreSQL policy path runs against a real server in `tests/test_postgres.py` (CI starts `postgres:16`; locally set `QUERYMIND_TEST_PG_ADMIN_DSN`). |
+| Whole schema in every prompt | `querymind/retrieval.py`: when the role's schema exceeds `SCHEMA_PROMPT_BUDGET_CHARS`, tables are ranked (BM25 over names split at snake/CamelCase, notes, value hints; a table named in full in the question outranks tables that only share a word with it), completed with FK parents and bridge tables, and always include tables used earlier in the conversation. If the model names something it was not shown, the retry sees more. Schemas under the budget (both shipped datasets) are rendered exactly as before. Measured without a model (`python -m querymind.evaluation.retrieval_bench`; Chinook plus 300 generated tables, 311 in all): every table a gold query needs is shown for 92% of the 100 questions on the first try and for 94% after the widening retry. | The distractor tables are synthetic, so this shows behaviour at this size and with this kind of confusion, not on a particular schema. The misses are vocabulary gaps (the question says "bought" or "spent" and never names `invoice` or `invoiceline`); business vocabulary in the notes file closes them. For your own schema, run the evaluation with `--dataset-dir` on questions you have labelled. |
+| No row-level security | `where:` per role and table in `access.yaml`, with per-user `attrs`. SQLite: every reference to a filtered table is wrapped in its predicate. PostgreSQL: native policies created by `pg_setup_roles.py`. Value hints are suppressed on filtered tables so they cannot leak other rows. | Predicate columns are readable by the SQLite engine layer even when the role cannot select them (the validator still forbids naming them). On PostgreSQL the database enforces the policies; `tests/test_postgres.py` exercises them against a real server (CI starts `postgres:16`; locally set `QUERYMIND_TEST_PG_ADMIN_DSN`). |
 | No check proves an answer correct | **Not removable.** Added: every answer now carries a plain-language reading of the SQL built from the syntax tree (`explanation`), shown in the UI, so people who do not read SQL can compare it with the question. | Wrong-but-valid queries still exist. The shape guard, self-consistency and the explanation reduce how many get through unnoticed; none eliminates them. |
 | PostgreSQL has no per-value memory cap | Validator measures stacked string growth through CTEs and subqueries (`growth_bits`, limit `MAX_AMPLIFY_DEPTH`), blocks `format`, caps query length. `deploy/postgres/docker-compose.yml` puts a hard memory, CPU and process ceiling on the server; roles get `work_mem` and idle timeouts. | Still no cap inside PostgreSQL itself: the container limit is what guarantees it. Row explosion (cross joins) is bounded by timeouts, not prevented. |
-| Sessions, rate limits in memory; no key rotation; public demo keys | `STATE_DB` (default `data/state.db`): durable, shared by worker processes on one host. Keys: several per user with `not_before`, `expires`, `revoked`; the file hot-reloads and a broken edit keeps the last good config (`/health` shows it). `QUERYMIND_ENV=production` refuses to start with the demo keys. `scripts/new_key.py` makes keys. Behind a proxy the failed-key throttle now uses the real client address (`TRUSTED_PROXIES`); before, one attacker could lock out every user. | Several *hosts* need a shared database instead of the state file. The schema cache is derived data and rebuilds on demand. |
+| Sessions, rate limits in memory; no key rotation; public demo keys | `STATE_DB` is a file (default `data/state.db`: durable, shared by the worker processes of one host) or a `postgresql://` DSN (shared by every host behind a load balancer; timestamps come from the database server's clock, so hosts need not agree on the time; `tests/test_state_pg.py`). Keys: several per user with `not_before`, `expires`, `revoked`; the file hot-reloads and a broken edit keeps the last good config (`/health` shows it). `QUERYMIND_ENV=production` refuses to start with the demo keys. `scripts/new_key.py` makes keys. Behind a proxy the failed-key throttle now uses the real client address (`TRUSTED_PROXIES`); before, one attacker could lock out every user. | The PostgreSQL store opens a connection per operation; put a connection pooler such as PgBouncer in front for high request rates. The schema cache is derived data and rebuilds on demand. |
 | Sample values reach the prompt | Value hints from personal-looking columns (email, phone, address...) are never read; any value that is long, contains control characters or reads like an instruction removes that whole column's hints; `no_samples:` in the notes file opts columns out. | **Not removable:** text in other columns can still reach the model, and a model can be steered by text. What bounds the damage is the validator and the database privileges, not the filter. |
-| Chance matches on a small database | Answers must match on 3 altered, foreign-key-valid copies of the database as well as the real one; float noise is 6 significant digits; a strict-columns figure is reported. | Row removal cannot separate columns that always hold the same values (for example `Customer.Country` and `Invoice.BillingCountry`), and a question whose correct answer is empty stays empty on every copy. Answers that recompute a stored total from its parts (`Invoice.Total` versus the sum of invoice lines, c29) are also counted as different, which is debatable; the "Original DB only" column shows the score without that check. |
-| Gold sets author-written and small | Not changed on purpose: adding questions would invalidate the measured tables. Instead `python -m querymind.evaluation --import-benchmark` converts Spider/BIRD files, `--dataset-dir` runs any directory, and `scripts/harvest_gold.py` lists real questions from the audit log for a human to label. | **Not removable by code:** the numbers above are still author-written and 95% intervals are roughly ±10 to ±14 points. |
+| Chance matches on a small database | Answers must match on the real database and on four altered copies that are valid databases: three with about 30% of the rows removed and the foreign keys kept intact, one with the values of ordinary columns shuffled between rows (keys, references and unique columns stay). Copies where an `ORDER BY ... LIMIT` is cut through by ties are skipped. Float noise is 6 significant digits; *strict columns* and *original DB only* figures are reported beside the headline. | A question whose correct answer is empty stays empty on every copy. A shuffled copy can count a defensible reading as different when it rests on a value that happens to line up with a relationship (for example filtering employees on the job title `Sales Support Agent` instead of joining through `SupportRepId`); the *original DB only* column gives the score without these checks, and `--variant-shuffled 0` turns the shuffled copy off. |
+| Gold sets author-written and small | Chinook has 100 questions (22 easy, 47 medium, 31 hard), each checked to return the same result on SQLite and PostgreSQL and to be free of ties, which puts 95% intervals at roughly ±8 to ±10 points. `python -m querymind.evaluation --import-benchmark` converts Spider/BIRD files, `--dataset-dir` runs any directory, and `scripts/harvest_gold.py` lists real questions from the audit log for a human to label. | **Not removable by code:** the questions are still written by the author, and accuracy measured on Chinook does not transfer to another schema. Before relying on it, label real questions from your own audit log and run the evaluation on them. |
 
 New access-file syntax:
 
