@@ -1,0 +1,1271 @@
+{
+  "model": "qwen2.5-coder:7b",
+  "prompt": "v2",
+  "max_repairs": 0,
+  "empty_retry": false,
+  "samples": 1,
+  "timestamp": "20261206-122137",
+  "summary": {
+    "flagged": 1,
+    "accuracy_unflagged": 0.92,
+    "flag_precision": 1.0,
+    "flag_recall": 0.2,
+    "n": 51,
+    "correct": 46,
+    "accuracy": 0.9019607843137255,
+    "ci95": [
+      0.7902151004554693,
+      0.957392555046923
+    ],
+    "accuracy_strict": 0.9019607843137255,
+    "accuracy_original": 0.9019607843137255,
+    "accuracy_no_repair": 0.9019607843137255,
+    "rescued_by_repair": 0,
+    "outcomes": {
+      "correct": 46,
+      "wrong_result": 4,
+      "rejected": 1
+    },
+    "by_difficulty": {
+      "easy": {
+        "n": 12,
+        "accuracy": 1.0
+      },
+      "hard": {
+        "n": 17,
+        "accuracy": 0.7058823529411765
+      },
+      "medium": {
+        "n": 22,
+        "accuracy": 1.0
+      }
+    },
+    "by_tag": {
+      "aggregate": {
+        "n": 13,
+        "accuracy": 0.6923076923076923
+      },
+      "count": {
+        "n": 9,
+        "accuracy": 1.0
+      },
+      "date": {
+        "n": 8,
+        "accuracy": 1.0
+      },
+      "distinct": {
+        "n": 1,
+        "accuracy": 1.0
+      },
+      "empty": {
+        "n": 1,
+        "accuracy": 1.0
+      },
+      "filter": {
+        "n": 10,
+        "accuracy": 1.0
+      },
+      "followup": {
+        "n": 5,
+        "accuracy": 1.0
+      },
+      "groupby": {
+        "n": 15,
+        "accuracy": 0.9333333333333333
+      },
+      "having": {
+        "n": 3,
+        "accuracy": 0.6666666666666666
+      },
+      "join": {
+        "n": 18,
+        "accuracy": 0.8333333333333334
+      },
+      "setop": {
+        "n": 1,
+        "accuracy": 1.0
+      },
+      "subquery": {
+        "n": 4,
+        "accuracy": 1.0
+      },
+      "topn": {
+        "n": 4,
+        "accuracy": 1.0
+      }
+    },
+    "mean_seconds": 7.186078431372549,
+    "mean_attempts": 1.0196078431372548
+  },
+  "records": [
+    {
+      "id": "q01",
+      "difficulty": "easy",
+      "tags": [
+        "count"
+      ],
+      "question": "How many customers are there?",
+      "gold_sql": "SELECT COUNT(*) FROM customers",
+      "pred_sql": "SELECT COUNT(id) AS customer_count FROM customers",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 6.775,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q02",
+      "difficulty": "easy",
+      "tags": [
+        "count"
+      ],
+      "question": "How many products do we sell?",
+      "gold_sql": "SELECT COUNT(*) FROM products",
+      "pred_sql": "SELECT COUNT(DISTINCT product_id) AS product_count FROM order_items",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.22,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q03",
+      "difficulty": "easy",
+      "tags": [
+        "filter"
+      ],
+      "question": "List the names of customers from France.",
+      "gold_sql": "SELECT name FROM customers WHERE country = 'France'",
+      "pred_sql": "SELECT name FROM customers WHERE country = 'France'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.413,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q04",
+      "difficulty": "easy",
+      "tags": [
+        "filter"
+      ],
+      "question": "Which products cost more than 500?",
+      "gold_sql": "SELECT name FROM products WHERE price > 500",
+      "pred_sql": "SELECT name FROM products WHERE price > 500",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.53,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q05",
+      "difficulty": "easy",
+      "tags": [
+        "count",
+        "filter"
+      ],
+      "question": "How many orders are cancelled?",
+      "gold_sql": "SELECT COUNT(*) FROM orders WHERE status = 'cancelled'",
+      "pred_sql": "SELECT COUNT(*) FROM orders WHERE status = 'cancelled'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.542,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q06",
+      "difficulty": "easy",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What is the average product price?",
+      "gold_sql": "SELECT AVG(price) FROM products",
+      "pred_sql": "SELECT AVG(price) AS avg_price FROM products",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.58,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q07",
+      "difficulty": "easy",
+      "tags": [
+        "distinct"
+      ],
+      "question": "List the distinct countries our customers live in.",
+      "gold_sql": "SELECT DISTINCT country FROM customers",
+      "pred_sql": "SELECT DISTINCT country FROM customers",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 2.593,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q08",
+      "difficulty": "easy",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What is the highest employee salary?",
+      "gold_sql": "SELECT MAX(salary) FROM employees",
+      "pred_sql": "SELECT MAX(salary) AS max_salary FROM employees",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.463,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q09",
+      "difficulty": "easy",
+      "tags": [
+        "filter"
+      ],
+      "question": "Show the names and prices of products in the Laptop category.",
+      "gold_sql": "SELECT name, price FROM products WHERE category = 'Laptop'",
+      "pred_sql": "SELECT name, price FROM products WHERE category = 'Laptop'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.659,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q10",
+      "difficulty": "easy",
+      "tags": [
+        "count",
+        "filter"
+      ],
+      "question": "How many employees work in Engineering?",
+      "gold_sql": "SELECT COUNT(*) FROM employees WHERE department = 'Engineering'",
+      "pred_sql": "SELECT COUNT(id) FROM employees WHERE department = 'Engineering'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.906,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q11",
+      "difficulty": "easy",
+      "tags": [
+        "topn"
+      ],
+      "question": "What are the names of the 3 most expensive products, most expensive first?",
+      "gold_sql": "SELECT name FROM products ORDER BY price DESC LIMIT 3",
+      "pred_sql": "SELECT name FROM products ORDER BY price DESC LIMIT 3",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.225,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q12",
+      "difficulty": "easy",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What is the total number of units across all order lines?",
+      "gold_sql": "SELECT SUM(quantity) FROM order_items",
+      "pred_sql": "SELECT SUM(quantity) AS total_units FROM order_items",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.403,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q13",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "aggregate"
+      ],
+      "question": "How many customers are there in each country?",
+      "gold_sql": "SELECT country, COUNT(*) FROM customers GROUP BY country",
+      "pred_sql": "SELECT country, COUNT(id) AS customer_count FROM customers GROUP BY country",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.406,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q14",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "aggregate"
+      ],
+      "question": "How many orders are there for each status?",
+      "gold_sql": "SELECT status, COUNT(*) FROM orders GROUP BY status",
+      "pred_sql": "SELECT status, COUNT(*) AS order_count FROM orders GROUP BY status",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.129,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q15",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "aggregate"
+      ],
+      "question": "What is the average salary per department?",
+      "gold_sql": "SELECT department, AVG(salary) FROM employees GROUP BY department",
+      "pred_sql": "SELECT department, AVG(salary) AS avg_salary FROM employees GROUP BY department",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.655,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q16",
+      "difficulty": "medium",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "question": "How many orders were placed in 2025?",
+      "gold_sql": "SELECT COUNT(*) FROM orders WHERE strftime('%Y', order_date) = '2025'",
+      "pred_sql": "SELECT COUNT(*) FROM orders WHERE STRFTIME('%Y', order_date) = '2025'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 6.427,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q17",
+      "difficulty": "medium",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "question": "How many orders were placed in March 2025?",
+      "gold_sql": "SELECT COUNT(*) FROM orders WHERE strftime('%Y-%m', order_date) = '2025-03'",
+      "pred_sql": "SELECT COUNT(*) FROM orders WHERE STRFTIME('%Y-%m', order_date) = '2025-03'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.898,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q18",
+      "difficulty": "medium",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "question": "How many customers signed up in the first half of 2024 (January to June)?",
+      "gold_sql": "SELECT COUNT(*) FROM customers WHERE created_at >= '2024-01-01' AND created_at < '2024-07-01'",
+      "pred_sql": "SELECT COUNT(id) FROM customers WHERE STRFTIME('%Y-%m', created_at) BETWEEN '2024-01' AND '2024-06'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 10.485,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q19",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "filter"
+      ],
+      "question": "List the names of customers who have at least one delivered order.",
+      "gold_sql": "SELECT DISTINCT c.name FROM customers c JOIN orders o ON o.customer_id = c.id WHERE o.status = 'delivered'",
+      "pred_sql": "SELECT DISTINCT c.name FROM customers AS c JOIN orders AS o ON c.id = o.customer_id WHERE o.status = 'delivered'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.614,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q20",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "count"
+      ],
+      "question": "How many orders were placed by customers from Tunisia?",
+      "gold_sql": "SELECT COUNT(*) FROM orders o JOIN customers c ON c.id = o.customer_id WHERE c.country = 'Tunisia'",
+      "pred_sql": "SELECT COUNT(*) FROM orders AS o JOIN customers AS c ON c.id = o.customer_id WHERE c.country = 'Tunisia'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.219,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q21",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "How many orders has each customer placed? Return the customer id and the count.",
+      "gold_sql": "SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id",
+      "pred_sql": "SELECT customer_id, COUNT(id) AS order_count FROM orders GROUP BY customer_id",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 5.4,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q22",
+      "difficulty": "medium",
+      "tags": [
+        "subquery"
+      ],
+      "question": "List the names of customers who have never placed an order.",
+      "gold_sql": "SELECT name FROM customers WHERE id NOT IN (SELECT customer_id FROM orders)",
+      "pred_sql": "SELECT name FROM customers WHERE NOT id IN (SELECT customer_id FROM orders)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 5.151,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q23",
+      "difficulty": "medium",
+      "tags": [
+        "subquery"
+      ],
+      "question": "Which products have a price above the average product price? Return their names.",
+      "gold_sql": "SELECT name FROM products WHERE price > (SELECT AVG(price) FROM products)",
+      "pred_sql": "SELECT name FROM products WHERE price > (SELECT AVG(price) FROM products)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 5.198,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q24",
+      "difficulty": "medium",
+      "tags": [
+        "having",
+        "groupby"
+      ],
+      "question": "Which countries have more than 10 customers? Return the country and the customer count.",
+      "gold_sql": "SELECT country, COUNT(*) FROM customers GROUP BY country HAVING COUNT(*) > 10",
+      "pred_sql": "SELECT country, COUNT(id) AS customer_count FROM customers GROUP BY country HAVING customer_count > 10",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.995,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q25",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "How many units of each product have been ordered in total? Return the product name and total quantity.",
+      "gold_sql": "SELECT p.name, SUM(oi.quantity) FROM order_items oi JOIN products p ON p.id = oi.product_id GROUP BY p.id, p.name",
+      "pred_sql": "SELECT p.name, SUM(oi.quantity) AS total_quantity FROM order_items AS oi JOIN products AS p ON p.id = oi.product_id GROUP BY p.name",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 11.148,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q26",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "date"
+      ],
+      "question": "How many orders were placed in each month of 2025? Return the month number (01-12) and the count.",
+      "gold_sql": "SELECT strftime('%m', order_date) AS month, COUNT(*) FROM orders WHERE strftime('%Y', order_date) = '2025' GROUP BY month",
+      "pred_sql": "SELECT STRFTIME('%m', order_date) AS month, COUNT(*) AS order_count FROM orders WHERE STRFTIME('%Y', order_date) = '2025' GROUP BY month",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 9.254,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q27",
+      "difficulty": "medium",
+      "tags": [
+        "topn",
+        "aggregate"
+      ],
+      "question": "Which department has the highest total salary cost? Return only the department name.",
+      "gold_sql": "SELECT department FROM employees GROUP BY department ORDER BY SUM(salary) DESC LIMIT 1",
+      "pred_sql": "SELECT department FROM employees GROUP BY department ORDER BY SUM(salary) DESC LIMIT 1",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 5.452,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q28",
+      "difficulty": "medium",
+      "tags": [
+        "aggregate",
+        "join"
+      ],
+      "question": "What is the total revenue (quantity times price) of all order lines, ignoring order status?",
+      "gold_sql": "SELECT SUM(oi.quantity * p.price) FROM order_items oi JOIN products p ON p.id = oi.product_id",
+      "pred_sql": "SELECT SUM(oi.quantity * p.price) AS total_revenue FROM order_items AS oi JOIN products AS p ON p.id = oi.product_id",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.864,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q29",
+      "difficulty": "medium",
+      "tags": [
+        "empty",
+        "filter"
+      ],
+      "question": "List the customers from Spain.",
+      "gold_sql": "SELECT name FROM customers WHERE country = 'Spain'",
+      "pred_sql": "SELECT name FROM customers WHERE country = 'Spain'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.243,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q30",
+      "difficulty": "medium",
+      "tags": [
+        "filter",
+        "date"
+      ],
+      "question": "List the ids of orders placed on or after 2025-12-01.",
+      "gold_sql": "SELECT id FROM orders WHERE order_date >= '2025-12-01'",
+      "pred_sql": "SELECT id FROM orders WHERE order_date >= '2025-12-01'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 6.311,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q31",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "join"
+      ],
+      "question": "How many customers placed at least one order, per country? Return country and count of distinct customers.",
+      "gold_sql": "SELECT c.country, COUNT(DISTINCT c.id) FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY c.country",
+      "pred_sql": "SELECT c.country, COUNT(DISTINCT o.customer_id) AS customer_count FROM customers AS c JOIN orders AS o ON c.id = o.customer_id GROUP BY c.country",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 9.684,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q32",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "aggregate"
+      ],
+      "question": "What is the total revenue (quantity times price) from delivered orders only?",
+      "gold_sql": "SELECT SUM(oi.quantity * p.price) FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'delivered'",
+      "pred_sql": "SELECT SUM(oi.quantity * p.price) AS total_revenue FROM order_items AS oi JOIN products AS p ON p.id = oi.product_id JOIN orders AS o ON o.id = oi.order_id WHERE o.status = 'delivered'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 12.813,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q33",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "Total revenue per product category, excluding cancelled orders. Return category and revenue.",
+      "gold_sql": "SELECT p.category, SUM(oi.quantity * p.price) FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status != 'cancelled' GROUP BY p.category",
+      "pred_sql": "SELECT p.category, SUM(oi.quantity * p.price) AS revenue FROM order_items AS oi JOIN products AS p ON p.id = oi.product_id JOIN orders AS o ON o.id = oi.order_id WHERE o.status <> 'cancelled' GROUP BY p.category",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 13.872,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q34",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "topn"
+      ],
+      "question": "Which 5 customers have spent the most on delivered orders? Return customer name and total spent, highest first. Group by customer id.",
+      "gold_sql": "SELECT c.name, SUM(oi.quantity * p.price) AS total FROM customers c JOIN orders o ON o.customer_id = c.id JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status = 'delivered' GROUP BY c.id, c.name ORDER BY total DESC LIMIT 5",
+      "pred_sql": "SELECT c.name, SUM(oi.quantity * p.price) AS total_spent FROM customers AS c JOIN orders AS o ON c.id = o.customer_id JOIN order_items AS oi ON o.id = oi.order_id JOIN products AS p ON oi.product_id = p.id WHERE o.status = 'delivered' GROUP BY c.id ORDER BY total_spent DESC LIMIT 5",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 18.992,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q35",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "date"
+      ],
+      "question": "Monthly revenue in 2025 for non-cancelled orders. Return the month number (01-12) and revenue.",
+      "gold_sql": "SELECT strftime('%m', o.order_date) AS month, SUM(oi.quantity * p.price) FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE strftime('%Y', o.order_date) = '2025' AND o.status != 'cancelled' GROUP BY month",
+      "pred_sql": "SELECT STRFTIME('%m', o.order_date) AS month, SUM(oi.quantity * p.price) AS revenue FROM orders AS o JOIN order_items AS oi ON oi.order_id = o.id JOIN products AS p ON p.id = oi.product_id WHERE o.status <> 'cancelled' AND STRFTIME('%Y', o.order_date) = '2025' GROUP BY month",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 17.859,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q36",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "aggregate"
+      ],
+      "question": "What is the average number of order lines per order, counting only orders that have at least one line?",
+      "gold_sql": "SELECT AVG(n) FROM (SELECT COUNT(*) AS n FROM order_items GROUP BY order_id)",
+      "pred_sql": "SELECT AVG(order_id) AS avg_lines_per_order FROM order_items GROUP BY order_id HAVING COUNT(order_id) > 0",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.716,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q37",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "aggregate"
+      ],
+      "question": "What is the average order value (sum of quantity times price per order) over all orders?",
+      "gold_sql": "SELECT AVG(t) FROM (SELECT SUM(oi.quantity * p.price) AS t FROM order_items oi JOIN products p ON p.id = oi.product_id GROUP BY oi.order_id)",
+      "pred_sql": "SELECT AVG(oi.quantity * p.price) AS avg_order_value FROM order_items AS oi JOIN products AS p ON p.id = oi.product_id",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.846,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q38",
+      "difficulty": "hard",
+      "tags": [
+        "subquery",
+        "join"
+      ],
+      "question": "Which customers have placed more orders than the average number of orders per customer (average taken over customers that have orders)? Return customer name.",
+      "gold_sql": "SELECT c.name FROM customers c JOIN orders o ON o.customer_id = c.id GROUP BY c.id, c.name HAVING COUNT(*) > (SELECT AVG(n) FROM (SELECT COUNT(*) AS n FROM orders GROUP BY customer_id))",
+      "pred_sql": "SELECT c.name FROM customers AS c JOIN orders AS o ON c.id = o.customer_id GROUP BY c.id HAVING COUNT(o.id) > (SELECT AVG(order_count) FROM (SELECT COUNT(o.id) AS order_count FROM customers AS c JOIN orders AS o ON c.id = o.customer_id GROUP BY c.id))",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 17.853,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q39",
+      "difficulty": "hard",
+      "tags": [
+        "subquery",
+        "join"
+      ],
+      "question": "List the product names that have never been ordered.",
+      "gold_sql": "SELECT name FROM products WHERE id NOT IN (SELECT product_id FROM order_items)",
+      "pred_sql": "SELECT name FROM products WHERE NOT id IN (SELECT product_id FROM order_items)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 6.089,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q40",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "topn"
+      ],
+      "question": "Which product category sold the most units in total? Return only the category.",
+      "gold_sql": "SELECT p.category FROM order_items oi JOIN products p ON p.id = oi.product_id GROUP BY p.category ORDER BY SUM(oi.quantity) DESC LIMIT 1",
+      "pred_sql": "SELECT p.category FROM order_items AS oi JOIN products AS p ON p.id = oi.product_id GROUP BY p.category ORDER BY SUM(oi.quantity) DESC LIMIT 1",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 9.355,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q41",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "For each country, the share of orders that are cancelled, as a fraction between 0 and 1. Return country and fraction.",
+      "gold_sql": "SELECT c.country, 1.0 * SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END) / COUNT(*) FROM orders o JOIN customers c ON c.id = o.customer_id GROUP BY c.country",
+      "pred_sql": "SELECT c.country, CAST(SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END) AS REAL) / COUNT(o.id) AS fraction FROM customers AS c JOIN orders AS o ON c.id = o.customer_id GROUP BY c.country",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 12.738,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q42",
+      "difficulty": "hard",
+      "tags": [
+        "setop"
+      ],
+      "question": "Which customer ids have both a pending order and a shipped order?",
+      "gold_sql": "SELECT customer_id FROM orders WHERE status = 'pending' INTERSECT SELECT customer_id FROM orders WHERE status = 'shipped'",
+      "pred_sql": "SELECT customer_id FROM orders WHERE status = 'pending' INTERSECT SELECT customer_id FROM orders WHERE status = 'shipped'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 7.595,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q43",
+      "difficulty": "hard",
+      "tags": [
+        "groupby",
+        "having"
+      ],
+      "question": "Which customers have placed at least 8 orders? Return customer id and number of orders.",
+      "gold_sql": "SELECT customer_id, COUNT(*) FROM orders GROUP BY customer_id HAVING COUNT(*) >= 8",
+      "pred_sql": "SELECT customer_id, COUNT(order_id) AS num_orders FROM orders GROUP BY customer_id HAVING num_orders >= 8",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Column 'order_id' could not be resolved. Line: 1, Col: 34",
+      "seconds": 7.201,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q44",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "date"
+      ],
+      "question": "How many distinct customers placed an order in the second half of 2025 (July to December)?",
+      "gold_sql": "SELECT COUNT(DISTINCT customer_id) FROM orders WHERE order_date >= '2025-07-01'",
+      "pred_sql": "SELECT COUNT(DISTINCT customer_id) AS distinct_customers FROM orders WHERE STRFTIME('%Y-%m', order_date) BETWEEN '2025-07' AND '2025-12'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 13.663,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q45",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "aggregate"
+      ],
+      "question": "How many orders contain more than one distinct product?",
+      "gold_sql": "SELECT COUNT(*) FROM (SELECT order_id FROM order_items GROUP BY order_id HAVING COUNT(DISTINCT product_id) > 1)",
+      "pred_sql": "SELECT COUNT(DISTINCT order_id) FROM order_items GROUP BY order_id HAVING COUNT(DISTINCT product_id) > 1",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 2,
+      "error": null,
+      "seconds": 7.738,
+      "flagged": true,
+      "confidence": null,
+      "warnings": [
+        "The question asks for a single number but the query returned 184 row(s) and 1 column(s). Aggregate over the whole result (for example wrap a grouped subquery in SELECT COUNT(*) FROM (...)) so exactly one value is returned."
+      ],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q46",
+      "difficulty": "hard",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "How many employees earn more than the average salary of their own department?",
+      "gold_sql": "SELECT COUNT(*) FROM employees e WHERE salary > (SELECT AVG(salary) FROM employees WHERE department = e.department)",
+      "pred_sql": "SELECT COUNT(*) FROM employees WHERE salary > (SELECT AVG(salary) FROM employees WHERE department = employees.department)",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 1,
+      "error": null,
+      "seconds": 6.878,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q47",
+      "difficulty": "medium",
+      "tags": [
+        "followup",
+        "filter"
+      ],
+      "question": "Now do the same for Japan.",
+      "gold_sql": "SELECT name FROM customers WHERE country = 'Japan'",
+      "pred_sql": "SELECT name FROM customers WHERE country = 'Japan'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.045,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q48",
+      "difficulty": "medium",
+      "tags": [
+        "followup",
+        "count"
+      ],
+      "question": "How many are there?",
+      "gold_sql": "SELECT COUNT(*) FROM customers WHERE country = 'France'",
+      "pred_sql": "SELECT COUNT(*) FROM customers WHERE country = 'France'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.488,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q49",
+      "difficulty": "hard",
+      "tags": [
+        "followup",
+        "date",
+        "groupby"
+      ],
+      "question": "Same, but only for orders placed in 2025.",
+      "gold_sql": "SELECT status, COUNT(*) FROM orders WHERE strftime('%Y', order_date) = '2025' GROUP BY status",
+      "pred_sql": "SELECT status, COUNT(*) FROM orders WHERE STRFTIME('%Y', order_date) = '2025' GROUP BY status",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 6.534,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q50",
+      "difficulty": "medium",
+      "tags": [
+        "followup",
+        "filter"
+      ],
+      "question": "Now show the same columns for the Phone category.",
+      "gold_sql": "SELECT name, price FROM products WHERE category = 'Phone'",
+      "pred_sql": "SELECT name, price FROM products WHERE category = 'Phone'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 3.498,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "q51",
+      "difficulty": "hard",
+      "tags": [
+        "followup",
+        "having"
+      ],
+      "question": "Keep only the countries with more than 10.",
+      "gold_sql": "SELECT country, COUNT(*) FROM customers GROUP BY country HAVING COUNT(*) > 10",
+      "pred_sql": "SELECT country, COUNT(*) FROM customers GROUP BY country HAVING COUNT(*) > 10",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 4.875,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    }
+  ],
+  "dataset": "demo",
+  "variants": {
+    "count": 3,
+    "fraction": 0.3,
+    "seed": 1
+  },
+  "rescored_from": "20261204-220822_qwen2.5-coder-7b_v2_r0_s1.json"
+}

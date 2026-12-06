@@ -12,7 +12,28 @@ def test_match_ignores_row_order_unless_ordered():
 
 
 def test_match_ignores_column_order_and_float_noise():
-    assert results_match([("a", 1.00001)], [(1.00002, "a")], ordered=False)
+    assert results_match([("a", 1.0000001)], [(1.0000002, "a")], ordered=False)
+    assert results_match([(0.1 + 0.2,)], [(0.3,)], ordered=True)  # 0.30000000000000004
+    assert results_match([(3.0,)], [(3,)], ordered=True)  # a whole float is an int
+
+
+def test_strict_mode_requires_gold_column_order():
+    gold, swapped = [("a", 1), ("b", 2)], [(1, "a"), (2, "b")]
+    assert results_match(gold, swapped, ordered=False)  # lenient: columns may be permuted
+    assert not results_match(gold, swapped, ordered=False, strict=True)
+    assert results_match(gold, gold, ordered=False, strict=True)
+
+
+def test_floats_compare_to_six_significant_digits_not_four_decimals():
+    # Small values were all "0.0000" under the old 4-decimal rounding and so counted as equal.
+    assert not results_match([(0.00004,)], [(0.00005,)], ordered=False)
+    assert not results_match([(0.123456,)], [(0.123457,)], ordered=False)
+    assert results_match([(0.1234561,)], [(0.1234562,)], ordered=False)
+    assert not results_match([(1.00001,)], [(1.00002,)], ordered=False)
+    # large numbers: exact when whole, six digits when not
+    assert results_match([(1234567.0000001,)], [(1234567,)], ordered=False)
+    assert not results_match([(1234567,)], [(1234568,)], ordered=False)
+    assert results_match([(float("nan"),)], [(float("nan"),)], ordered=False)
 
 
 def test_match_detects_wrong_values_counts_and_duplicates():

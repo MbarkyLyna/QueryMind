@@ -4,8 +4,10 @@ over the gold set and score by execution accuracy."""
 import argparse
 import asyncio
 import json
+import os
 import re
 import time
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
@@ -14,7 +16,8 @@ from querymind.datasets import DATASETS, from_dir
 from querymind.db import ExecutionError, execute_readonly
 from querymind.dialects import to_dialect
 from querymind.engines import is_postgres
-from querymind.evaluation.metrics import is_ordered, results_match, summarize
+from querymind.evaluation.metrics import is_ordered, summarize
+from querymind.evaluation.variants import VariantError, VariantSpec, judge, variant_databases
 from querymind.llm import CannotAnswer, LLMUnavailable, OllamaBackend
 from querymind.pipeline import PipelineConfig, PipelineError, run_pipeline
 from querymind.prompts import VERSIONS
@@ -60,7 +63,13 @@ def localize(q: dict, dialect: str) -> dict:
 
 
 async def score_question(
-    q: dict, backend, cfg: PipelineConfig, access, gold_rows, dialect: str = "sqlite"
+    q: dict,
+    backend,
+    cfg: PipelineConfig,
+    access,
+    gold_rows,
+    dialect: str = "sqlite",
+    variants: Sequence[str] = (),
 ) -> dict:
     history = [(h["question"], h["sql"]) for h in q.get("history", [])]
     rec = {
@@ -70,7 +79,11 @@ async def score_question(
         "question": q["question"],
         "gold_sql": q["gold_sql"],
         "pred_sql": None,
-        "correct": False,
+        "correct": False,  # lenient column order, real database and every altered copy
+        "correct_strict": False,  # the same, with columns in gold order
+        "correct_original": False,  # lenient, real database only (how it was scored before)
+        "variants_checked": 0,
+        "variants_skipped": 0,
         "outcome": "",
         "attempts": 0,
         "error": None,
@@ -91,10 +104,29 @@ async def score_question(
     except LLMUnavailable as exc:
         rec.update(outcome="llm_error", error=str(exc))
     else:
-        ok = results_match(gold_rows, res.rows, is_ordered(q["gold_sql"], dialect))
-        outcome = "correct" if ok else ("empty_wrong" if res.empty else "wrong_result")
+        verdict = judge(
+            q["gold_sql"],
+            res.sql,
+            gold_rows,
+            res.rows,
+            is_ordered(q["gold_sql"], dialect),
+            dialect,
+            access,
+            variants,
+            EVAL_ROLE,
+        )
+        if verdict.lenient:
+            outcome = "correct"
+        elif verdict.original:
+            outcome = "coincidental"  # matched on the real data, wrong on an altered copy
+        else:
+            outcome = "empty_wrong" if res.empty else "wrong_result"
         rec.update(
-            correct=ok,
+            correct=verdict.lenient,
+            correct_strict=verdict.strict,
+            correct_original=verdict.original,
+            variants_checked=verdict.checked,
+            variants_skipped=verdict.skipped,
             outcome=outcome,
             pred_sql=res.sql,
             attempts=len(res.attempts),
@@ -106,7 +138,16 @@ async def score_question(
     return rec
 
 
-async def evaluate(label: dict, backend, questions, cfg, set_current=None, progress=True) -> dict:
+async def evaluate(
+    label: dict,
+    backend,
+    questions,
+    cfg,
+    set_current=None,
+    progress=True,
+    variants: Sequence[str] = (),
+) -> dict:
+    """`variants`: databases of altered copies (see variants.py); empty = real database only."""
     schema = load_schema(cfg.db_path)
     access = resolve_access({t: None for t in schema.tables}, schema)
     records = []
@@ -120,7 +161,7 @@ async def evaluate(label: dict, backend, questions, cfg, set_current=None, progr
             raise SystemExit(f"Gold SQL of {q['id']} is broken: {exc}") from exc
         if set_current:
             set_current(q["gold_sql"])
-        rec = await score_question(q, backend, cfg, access, gold["rows"], schema.dialect)
+        rec = await score_question(q, backend, cfg, access, gold["rows"], schema.dialect, variants)
         records.append(rec)
         if progress:
             print(
@@ -141,6 +182,7 @@ def collect_runs(out: Path, dataset: str = "demo") -> list[dict]:
         run = json.loads(f.read_text(encoding="utf-8"))
         if run.get("model") == "oracle" or run.get("dataset", "demo") != dataset:
             continue
+        run["_file"] = f.name
         latest[(run["model"], run["prompt"], run["max_repairs"], run.get("samples", 1))] = run
     return sorted(
         latest.values(),
@@ -155,9 +197,10 @@ def collect_runs(out: Path, dataset: str = "demo") -> list[dict]:
 
 def fmt_table(runs: list[dict]) -> str:
     head = (
-        "| Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | No-repair | Easy | Medium | Hard "
+        "| Model | Prompt | Repairs | Samples | Exec. accuracy (95% CI) | Strict columns "
+        "| Original DB only | No-repair | Easy | Medium | Hard "
         "| Flagged | Acc. unflagged | s/question |\n"
-        "|---|---|---|---|---|---|---|---|---|---|---|---|\n"
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n"
     )
     rows = []
     for r in runs:
@@ -171,6 +214,7 @@ def fmt_table(runs: list[dict]) -> str:
         rows.append(
             f"| {r['model']} | {r['prompt']} | {r['max_repairs']} | {r.get('samples', 1)} | "
             f"**{pct(s['accuracy'])}** ({s['correct']}/{s['n']}; {pct(lo)}-{pct(hi)}) | "
+            f"{pct(s.get('accuracy_strict'))} | {pct(s.get('accuracy_original'))} | "
             f"{pct(s['accuracy_no_repair'])} | {by('easy')} | {by('medium')} | {by('hard')} | "
             f"{s.get('flagged', 0)} | {pct(s.get('accuracy_unflagged', s['accuracy']))} | {s['mean_seconds']:.1f} |"
         )
@@ -188,6 +232,84 @@ def update_readme(path: Path, table: str, meta: str, dataset: str = "demo") -> b
     return True
 
 
+def variant_label(spec: VariantSpec) -> dict:
+    return {"count": spec.count, "fraction": spec.fraction, "seed": spec.seed}
+
+
+def describe_scoring(spec: VariantSpec) -> str:
+    if spec.count == 0:
+        return "compared on the real database only"
+    return (
+        f"correct only if the result matches on the real database and on {spec.count} altered "
+        f"copies with {spec.fraction:.0%} of each table's rows removed (seeds {spec.seed}"
+        f"-{spec.seed + spec.count - 1}); floats compared to 6 significant digits. "
+        "'Strict columns' also requires the columns in gold order; 'Original DB only' is the "
+        "same answers checked on the real database alone"
+    )
+
+
+def rescore_run(run: dict, questions: dict[str, dict], cfg, access, dialect, variants) -> dict:
+    """Score the saved predictions of a finished run again, without calling the model.
+
+    Only the scoring changes: the predicted SQL, timings, attempts and flags are kept."""
+    records = []
+    for old in run["records"]:
+        rec = {**old, "correct": False, "correct_strict": False, "correct_original": False}
+        rec.update(variants_checked=0, variants_skipped=0)
+        if old.get("outcome") in ("correct", "wrong_result", "empty_wrong", "coincidental"):
+            q = questions.get(old["id"])
+            if q is None or q["question"] != old["question"]:
+                raise SystemExit(f"{old['id']} is not in the dataset (or its text changed).")
+            q = localize(q, dialect)
+            gold = execute_readonly(
+                q["gold_sql"], access, cfg.db_path, max_rows=BIG, timeout=30, role=EVAL_ROLE
+            )
+            try:
+                pred = execute_readonly(
+                    old["pred_sql"], access, cfg.db_path, max_rows=BIG, timeout=30, role=EVAL_ROLE
+                )
+            except ExecutionError as exc:
+                rec.update(outcome="execution_error", error=str(exc))
+            else:
+                v = judge(
+                    q["gold_sql"],
+                    old["pred_sql"],
+                    gold["rows"],
+                    pred["rows"],
+                    is_ordered(q["gold_sql"], dialect),
+                    dialect,
+                    access,
+                    variants,
+                    EVAL_ROLE,
+                )
+                outcome = (
+                    "correct"
+                    if v.lenient
+                    else "coincidental"
+                    if v.original
+                    else ("empty_wrong" if not pred["rows"] else "wrong_result")
+                )
+                rec.update(
+                    correct=v.lenient,
+                    correct_strict=v.strict,
+                    correct_original=v.original,
+                    variants_checked=v.checked,
+                    variants_skipped=v.skipped,
+                    outcome=outcome,
+                    gold_sql=q["gold_sql"],
+                )
+        records.append(rec)
+    return {**run, "summary": summarize(records), "records": records}
+
+
+def run_file_name(run: dict, stamp: str) -> str:
+    safe = re.sub(r"[^A-Za-z0-9.]+", "-", run["model"])
+    return (
+        f"{stamp}_{run['dataset']}_{safe}_{run['prompt']}_r{run['max_repairs']}"
+        f"_s{run.get('samples', 1)}.json"
+    )
+
+
 async def main_async(args) -> None:
     ds = from_dir(args.dataset_dir) if args.dataset_dir else DATASETS[args.dataset]
     db_path = args.db or ds.db_path
@@ -200,7 +322,70 @@ async def main_async(args) -> None:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    spec = VariantSpec(
+        count=args.variants,
+        fraction=args.variant_fraction,
+        seed=args.variant_seed,
+        admin_dsn=args.variant_admin_dsn or os.getenv("QUERYMIND_EVAL_PG_ADMIN_DSN"),
+    )
 
+    runs = []
+    try:
+        with variant_databases(db_path, spec) as variants:
+            if args.rescore:
+                runs = rescore_all(args, ds, db_path, label_name, out, stamp, spec, variants)
+            else:
+                runs = await run_models(
+                    args, ds, db_path, label_name, questions, out, stamp, spec, variants
+                )
+    except VariantError as exc:
+        raise SystemExit(str(exc)) from exc
+    print("\n" + fmt_table(runs))
+    if args.update_readme:
+        merged = collect_runs(out, label_name)
+        meta = (
+            f"_Dataset: {label_name}. Updated {stamp[:8]}; {len(runs[0]['records']) if runs else 0} "
+            f"questions in the latest run; execution accuracy (result sets compared, not SQL "
+            f"text): {describe_scoring(spec)}. Latest result file per configuration. "
+            "Raw per-question output: `eval_results/`._"
+        )
+        if update_readme(Path(args.update_readme), fmt_table(merged), meta, label_name):
+            print(f"\nREADME updated: {args.update_readme} ({len(merged)} configurations)")
+        else:
+            print(f"\nNo {marks(label_name)[0]} marker in {args.update_readme}; table not written.")
+
+
+def rescore_all(args, ds, db_path, label_name, out, stamp, spec, variants) -> list[dict]:
+    """Rescore the latest result file of every configuration of this dataset."""
+    schema = load_schema(db_path)
+    access = resolve_access({t: None for t in schema.tables}, schema)
+    by_id = {q["id"]: q for q in load_questions(ds.questions_path)}
+    cfg = PipelineConfig(db_path=db_path, notes_path=ds.notes_path or None, max_rows=BIG)
+    found = collect_runs(out, label_name)
+    if not found:
+        raise SystemExit(f"No result files for {label_name} in {out}.")
+    runs = []
+    for old in found:
+        source = old.pop("_file")
+        print(f"== rescoring {source}", flush=True)
+        run = rescore_run(old, by_id, cfg, access, schema.dialect, variants)
+        # Older result files have no "dataset" field (they were all demo runs).
+        run.update(
+            dataset=label_name,
+            timestamp=stamp,
+            variants=variant_label(spec),
+            rescored_from=source,
+        )
+        (out / run_file_name(run, stamp)).write_text(
+            json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        runs.append(run)
+    return runs
+
+
+async def run_models(
+    args, ds, db_path, label_name, questions, out, stamp, spec, variants
+) -> list[dict]:
     runs = []
     models = ["oracle"] if args.backend == "oracle" else args.models
     for model in models:
@@ -231,25 +416,14 @@ async def main_async(args) -> None:
                     "empty_retry": args.empty_retry,
                     "samples": args.samples,
                     "timestamp": stamp,
+                    "variants": variant_label(spec),
                 }
-                run = await evaluate(label, backend, questions, cfg, set_current)
+                run = await evaluate(label, backend, questions, cfg, set_current, variants=variants)
                 runs.append(run)
-                safe = re.sub(r"[^A-Za-z0-9.]+", "-", model)
-                (
-                    out / f"{stamp}_{label_name}_{safe}_{prompt}_r{repairs}_s{args.samples}.json"
-                ).write_text(json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8")
-    print("\n" + fmt_table(runs))
-    if args.update_readme:
-        merged = collect_runs(out, label_name)
-        meta = (
-            f"_Dataset: {label_name}. Updated {stamp[:8]}; {len(questions)} questions in the latest run; "
-            "execution accuracy (result sets compared, not SQL text). Latest result file per "
-            "configuration. Raw per-question output: `eval_results/`._"
-        )
-        if update_readme(Path(args.update_readme), fmt_table(merged), meta, label_name):
-            print(f"\nREADME updated: {args.update_readme} ({len(merged)} configurations)")
-        else:
-            print(f"\nNo {marks(label_name)[0]} marker in {args.update_readme}; table not written.")
+                (out / run_file_name(run, stamp)).write_text(
+                    json.dumps(run, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+    return runs
 
 
 def main() -> None:
@@ -261,14 +435,33 @@ def main() -> None:
     p.add_argument(
         "--samples", type=int, default=1, help="self-consistency samples per question (1 = off)"
     )
-    p.add_argument(
-        "--empty-retry", action="store_true", help="enable the retry-on-empty-result step"
-    )
+    p.add_argument("--empty-retry", action="store_true", help="enable the retry-on-empty step")
     p.add_argument("--difficulty", choices=["easy", "medium", "hard"])
     p.add_argument("--limit", type=int)
     p.add_argument("--dataset", choices=sorted(DATASETS), default="demo")
     p.add_argument(
         "--dataset-dir", help="run a dataset directory (see querymind.datasets.from_dir)"
+    )
+    p.add_argument(
+        "--variants",
+        type=int,
+        default=3,
+        help="altered database copies an answer must also match on (0 = real database only)",
+    )
+    p.add_argument(
+        "--variant-fraction", type=float, default=0.3, help="share of rows removed per table"
+    )
+    p.add_argument("--variant-seed", type=int, default=1, help="copy i uses seed + i")
+    p.add_argument(
+        "--variant-admin-dsn",
+        help="PostgreSQL only: superuser DSN used to create the copies "
+        "(or set QUERYMIND_EVAL_PG_ADMIN_DSN)",
+    )
+    p.add_argument(
+        "--rescore",
+        action="store_true",
+        help="score the saved predictions of the latest results of --dataset again "
+        "(no model calls); writes new result files",
     )
     p.add_argument(
         "--import-benchmark", metavar="JSON", help="convert a Spider/BIRD file, then exit"

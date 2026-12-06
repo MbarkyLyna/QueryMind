@@ -15,6 +15,7 @@ from querymind.db import ExecutionError, execute_readonly
 from querymind.demo import create_demo_db
 from querymind.evaluation.metrics import is_ordered, results_match
 from querymind.evaluation.runner import OracleBackend, evaluate, load_questions, localize
+from querymind.evaluation.variants import VariantSpec, variant_databases
 from querymind.pgtools import connect, migrate_sqlite_to_postgres, setup_roles
 from querymind.pipeline import PipelineConfig
 from querymind.schema import load_schema, resolve_access
@@ -185,3 +186,47 @@ def test_ask_endpoint_end_to_end_on_postgres(chinook, client, use_backend, monke
     assert all("@" not in str(v) for row in body["rows"] for v in row)
     use_backend("SELECT Email FROM Customer")
     assert client.post("/ask", json={"question": "all emails"}, headers=SUPPORT).status_code == 403
+
+
+# ---------- altered copies for scoring ----------
+def test_variant_copies_are_valid_smaller_and_dropped_afterwards(chinook):
+    spec = VariantSpec(count=2, admin_dsn=ADMIN_DSN)
+    full = run(chinook, "SELECT COUNT(*) FROM invoice")["rows"][0][0]
+    with variant_databases(chinook, spec) as copies:
+        assert len(copies) == 2
+        for dsn in copies:  # the application login works on a copy, with the same role privileges
+            n = run(dsn, "SELECT COUNT(*) FROM invoice")["rows"][0][0]
+            assert 0.3 * full < n < 0.8 * full
+            orphans = run(
+                dsn,
+                "SELECT COUNT(*) FROM invoice WHERE customerid NOT IN (SELECT customerid FROM customer)",
+            )["rows"][0][0]
+            assert orphans == 0
+            assert run(dsn, "SELECT COUNT(*) FROM genre")["rows"][0][0] == 25  # lookup kept whole
+        a, b = (run(d, "SELECT invoiceid FROM invoice ORDER BY 1")["rows"] for d in copies)
+        assert a != b
+    with connect(ADMIN_DSN) as conn:
+        left = conn.execute(
+            "SELECT datname FROM pg_database WHERE datname LIKE 'qm_it_chinook_qmvariant%'"
+        ).fetchall()
+    assert left == []
+    assert run(chinook, "SELECT COUNT(*) FROM invoice")["rows"][0][0] == full
+
+
+async def test_oracle_scores_100_percent_on_postgres_copies(chinook):
+    ds = DATASETS["chinook"]
+    oracle = OracleBackend()
+    cfg = PipelineConfig(
+        db_path=chinook, notes_path=ds.notes_path, max_repairs=0, retry_on_empty=False, max_rows=100000
+    )  # fmt: skip
+    with variant_databases(chinook, VariantSpec(admin_dsn=ADMIN_DSN)) as copies:
+        run_ = await evaluate(
+            {}, oracle, load_questions(ds.questions_path), cfg,
+            set_current=lambda sql: setattr(oracle, "current", sql), progress=False,
+            variants=copies,
+        )  # fmt: skip
+    s = run_["summary"]
+    assert s["accuracy"] == s["accuracy_strict"] == 1.0, [
+        r["id"] for r in run_["records"] if not r["correct"]
+    ]
+    assert all(r["variants_checked"] + r["variants_skipped"] == 3 for r in run_["records"])

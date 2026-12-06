@@ -1,0 +1,1076 @@
+{
+  "dataset": "chinook",
+  "model": "qwen2.5-coder:1.5b",
+  "prompt": "v2",
+  "max_repairs": 0,
+  "empty_retry": false,
+  "samples": 1,
+  "timestamp": "20261206-121718",
+  "summary": {
+    "flagged": 1,
+    "accuracy_unflagged": 0.6744186046511628,
+    "flag_precision": 1.0,
+    "flag_recall": 0.06666666666666667,
+    "n": 44,
+    "correct": 29,
+    "accuracy": 0.6590909090909091,
+    "ci95": [
+      0.5113886797193951,
+      0.7812436737136005
+    ],
+    "accuracy_strict": 0.6590909090909091,
+    "accuracy_original": 0.6818181818181818,
+    "accuracy_no_repair": 0.6590909090909091,
+    "rescued_by_repair": 0,
+    "outcomes": {
+      "correct": 29,
+      "rejected": 11,
+      "coincidental": 1,
+      "wrong_result": 3
+    },
+    "by_difficulty": {
+      "easy": {
+        "n": 10,
+        "accuracy": 1.0
+      },
+      "hard": {
+        "n": 15,
+        "accuracy": 0.26666666666666666
+      },
+      "medium": {
+        "n": 19,
+        "accuracy": 0.7894736842105263
+      }
+    },
+    "by_tag": {
+      "aggregate": {
+        "n": 8,
+        "accuracy": 0.75
+      },
+      "count": {
+        "n": 9,
+        "accuracy": 0.8888888888888888
+      },
+      "date": {
+        "n": 5,
+        "accuracy": 1.0
+      },
+      "empty": {
+        "n": 1,
+        "accuracy": 1.0
+      },
+      "filter": {
+        "n": 8,
+        "accuracy": 0.625
+      },
+      "followup": {
+        "n": 3,
+        "accuracy": 1.0
+      },
+      "groupby": {
+        "n": 14,
+        "accuracy": 0.7142857142857143
+      },
+      "having": {
+        "n": 5,
+        "accuracy": 0.6
+      },
+      "join": {
+        "n": 16,
+        "accuracy": 0.5
+      },
+      "subquery": {
+        "n": 7,
+        "accuracy": 0.2857142857142857
+      },
+      "topn": {
+        "n": 5,
+        "accuracy": 0.2
+      }
+    },
+    "mean_seconds": 1.3131363636363635,
+    "mean_attempts": 1.0227272727272727
+  },
+  "records": [
+    {
+      "id": "c01",
+      "difficulty": "easy",
+      "tags": [
+        "count"
+      ],
+      "question": "How many artists are there?",
+      "gold_sql": "SELECT COUNT(*) FROM Artist",
+      "pred_sql": "SELECT COUNT(*) FROM artist",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 2.265,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c02",
+      "difficulty": "easy",
+      "tags": [
+        "count"
+      ],
+      "question": "How many tracks are there?",
+      "gold_sql": "SELECT COUNT(*) FROM Track",
+      "pred_sql": "SELECT COUNT(*) FROM track",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.314,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c03",
+      "difficulty": "easy",
+      "tags": [
+        "count"
+      ],
+      "question": "How many albums are there?",
+      "gold_sql": "SELECT COUNT(*) FROM Album",
+      "pred_sql": "SELECT COUNT(*) FROM album",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.303,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c04",
+      "difficulty": "easy",
+      "tags": [
+        "filter"
+      ],
+      "question": "List all genre names.",
+      "gold_sql": "SELECT Name FROM Genre",
+      "pred_sql": "SELECT name FROM genre",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.25,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c05",
+      "difficulty": "easy",
+      "tags": [
+        "filter"
+      ],
+      "question": "List the names of all media types.",
+      "gold_sql": "SELECT Name FROM MediaType",
+      "pred_sql": "SELECT name FROM mediatype",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.335,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c06",
+      "difficulty": "easy",
+      "tags": [
+        "count",
+        "filter"
+      ],
+      "question": "How many customers are from Brazil?",
+      "gold_sql": "SELECT COUNT(*) FROM Customer WHERE Country = 'Brazil'",
+      "pred_sql": "SELECT COUNT(*) FROM customer WHERE country = 'Brazil'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.485,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c07",
+      "difficulty": "easy",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What is the sum of all invoice totals?",
+      "gold_sql": "SELECT SUM(Total) FROM Invoice",
+      "pred_sql": "SELECT SUM(Total) FROM Invoice",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.353,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c08",
+      "difficulty": "easy",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What is the length in milliseconds of the longest track?",
+      "gold_sql": "SELECT MAX(Milliseconds) FROM Track",
+      "pred_sql": "SELECT MAX(milliseconds) FROM track",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.349,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c09",
+      "difficulty": "easy",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What is the average invoice total?",
+      "gold_sql": "SELECT AVG(Total) FROM Invoice",
+      "pred_sql": "SELECT AVG(Total) FROM Invoice",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.376,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c10",
+      "difficulty": "easy",
+      "tags": [
+        "count",
+        "filter"
+      ],
+      "question": "How many tracks cost more than 0.99?",
+      "gold_sql": "SELECT COUNT(*) FROM Track WHERE UnitPrice > 0.99",
+      "pred_sql": "SELECT COUNT(*) FROM track WHERE unitprice > 0.99",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.595,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c11",
+      "difficulty": "medium",
+      "tags": [
+        "date",
+        "count"
+      ],
+      "question": "How many invoices were issued in 2023?",
+      "gold_sql": "SELECT COUNT(*) FROM Invoice WHERE strftime('%Y', InvoiceDate) = '2023'",
+      "pred_sql": "SELECT COUNT(*) FROM Invoice WHERE STRFTIME('%Y', InvoiceDate) = '2023'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.702,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c12",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "How many tracks does each genre have? Return the genre name and the count.",
+      "gold_sql": "SELECT g.Name, COUNT(*) FROM Track t JOIN Genre g ON g.GenreId = t.GenreId GROUP BY g.GenreId, g.Name",
+      "pred_sql": "SELECT T1.name, COUNT(T2.trackid) FROM genre AS T1 INNER JOIN track AS T2 ON T1.genreid = T2.genreid GROUP BY T1.genreid",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.314,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c13",
+      "difficulty": "medium",
+      "tags": [
+        "groupby"
+      ],
+      "question": "How many customers does each country have? Return the country and the count.",
+      "gold_sql": "SELECT Country, COUNT(*) FROM Customer GROUP BY Country",
+      "pred_sql": "SELECT Country, COUNT(*) FROM customer GROUP BY Country",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.493,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c14",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "filter"
+      ],
+      "question": "List the titles of the albums by the artist named Queen.",
+      "gold_sql": "SELECT al.Title FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId WHERE ar.Name = 'Queen'",
+      "pred_sql": "SELECT T2.title FROM artist AS T1 INNER JOIN album AS T2 ON T1.artistid = T2.artistid WHERE T1.name = 'Queen'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.264,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c15",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "count"
+      ],
+      "question": "How many albums does the artist Iron Maiden have?",
+      "gold_sql": "SELECT COUNT(*) FROM Album al JOIN Artist ar ON ar.ArtistId = al.ArtistId WHERE ar.Name = 'Iron Maiden'",
+      "pred_sql": "SELECT COUNT(T1.albumid) FROM album AS T1 INNER JOIN artist AS T2 ON T1.artistid = T2.artistid WHERE T2.name = 'Iron Maiden'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.36,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c16",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "filter"
+      ],
+      "question": "List the names of the tracks in the playlist called Grunge.",
+      "gold_sql": "SELECT t.Name FROM Track t JOIN PlaylistTrack pt ON pt.TrackId = t.TrackId JOIN Playlist p ON p.PlaylistId = pt.PlaylistId WHERE p.Name = 'Grunge'",
+      "pred_sql": "SELECT T2.Name FROM Playlist AS T1 INNER JOIN PlaylistTrack AS T2 ON T1.PlaylistId = T2.PlaylistId WHERE T1.Name = 'Grunge'",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: name",
+      "seconds": 1.877,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c17",
+      "difficulty": "medium",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "How many tracks does each media type have? Return the media type name and the count.",
+      "gold_sql": "SELECT m.Name, COUNT(*) FROM Track t JOIN MediaType m ON m.MediaTypeId = t.MediaTypeId GROUP BY m.MediaTypeId, m.Name",
+      "pred_sql": "SELECT T2.name, COUNT(T1.trackid) FROM track AS T1 INNER JOIN mediatype AS T2 ON T1.mediatypeid = T2.mediatypeid GROUP BY T2.name",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.785,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c18",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "date"
+      ],
+      "question": "How many invoices were issued per year? Return the year and the count.",
+      "gold_sql": "SELECT strftime('%Y', InvoiceDate) AS year, COUNT(*) FROM Invoice GROUP BY year",
+      "pred_sql": "SELECT STRFTIME('%Y', InvoiceDate) AS year, COUNT(*) AS count FROM Invoice GROUP BY STRFTIME('%Y', InvoiceDate)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.013,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c19",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "aggregate"
+      ],
+      "question": "What is the total invoice amount per billing country? Return the country and the total.",
+      "gold_sql": "SELECT BillingCountry, SUM(Total) FROM Invoice GROUP BY BillingCountry",
+      "pred_sql": "SELECT T2.Country, SUM(T1.Total) AS Total FROM Invoice AS T1 INNER JOIN Customer AS T2 ON T1.CustomerId = T2.CustomerId GROUP BY T2.Country",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.44,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c20",
+      "difficulty": "medium",
+      "tags": [
+        "topn"
+      ],
+      "question": "What are the names of the 5 longest tracks, longest first?",
+      "gold_sql": "SELECT Name FROM Track ORDER BY Milliseconds DESC LIMIT 5",
+      "pred_sql": "SELECT T1.name FROM track AS T1 INNER JOIN album AS T2 ON T1.albumid = T2.albumid ORDER BY T1.milliseconds DESC LIMIT 5",
+      "correct": false,
+      "outcome": "coincidental",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.305,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": false,
+      "correct_original": true,
+      "variants_checked": 1,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c21",
+      "difficulty": "medium",
+      "tags": [
+        "having",
+        "join"
+      ],
+      "question": "Which genres have more than 100 tracks? Return the genre names.",
+      "gold_sql": "SELECT g.Name FROM Genre g JOIN Track t ON t.GenreId = g.GenreId GROUP BY g.GenreId, g.Name HAVING COUNT(*) > 100",
+      "pred_sql": "SELECT T1.name FROM genre AS T1 INNER JOIN track AS T2 ON T1.genreid = T2.genreid GROUP BY T1.genreid HAVING COUNT(*) > 100",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.444,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c22",
+      "difficulty": "medium",
+      "tags": [
+        "aggregate",
+        "join"
+      ],
+      "question": "How many units were sold in total across all invoice lines?",
+      "gold_sql": "SELECT SUM(Quantity) FROM InvoiceLine",
+      "pred_sql": "SELECT SUM(Quantity) FROM invoiceline",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.433,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c23",
+      "difficulty": "medium",
+      "tags": [
+        "filter"
+      ],
+      "question": "List the first and last names of the customers from Germany.",
+      "gold_sql": "SELECT FirstName, LastName FROM Customer WHERE Country = 'Germany'",
+      "pred_sql": "SELECT T1.firstname, T1.lastname FROM customer AS T1 INNER JOIN address AS T2 ON T1.addressid = T2.addressid INNER JOIN country AS T3 ON T2.countryid = T3.countryid WHERE T3.name = 'Germany'",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Table 'address' is not allowed for your role.",
+      "seconds": 1.896,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c24",
+      "difficulty": "medium",
+      "tags": [
+        "filter"
+      ],
+      "question": "Which employees report to the employee with id 2? Return their first and last names.",
+      "gold_sql": "SELECT FirstName, LastName FROM Employee WHERE ReportsTo = 2",
+      "pred_sql": "SELECT T1.FirstName, T1.LastName FROM Employee AS T1 INNER JOIN Employee AS T2 ON T1.EmployeeId = T2.ReportsTo WHERE T2.EmployeeId = 2",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.373,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c25",
+      "difficulty": "medium",
+      "tags": [
+        "empty",
+        "subquery"
+      ],
+      "question": "List the ids of customers who have never been invoiced.",
+      "gold_sql": "SELECT CustomerId FROM Customer WHERE CustomerId NOT IN (SELECT CustomerId FROM Invoice)",
+      "pred_sql": "SELECT customerid FROM customer EXCEPT SELECT customerid FROM invoice",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.491,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c26",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "date",
+        "aggregate"
+      ],
+      "question": "What is the total invoice amount per year? Return the year and the total.",
+      "gold_sql": "SELECT strftime('%Y', InvoiceDate) AS year, SUM(Total) FROM Invoice GROUP BY year",
+      "pred_sql": "SELECT STRFTIME('%Y', InvoiceDate) AS year, SUM(Total) AS total FROM Invoice GROUP BY STRFTIME('%Y', InvoiceDate)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.181,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c27",
+      "difficulty": "medium",
+      "tags": [
+        "groupby",
+        "date"
+      ],
+      "question": "How many invoices were issued in each month of 2024? Return the month number (01-12) and the count.",
+      "gold_sql": "SELECT strftime('%m', InvoiceDate) AS month, COUNT(*) FROM Invoice WHERE strftime('%Y', InvoiceDate) = '2024' GROUP BY month",
+      "pred_sql": "SELECT STRFTIME('%m', InvoiceDate) AS month, COUNT(*) AS count FROM Invoice WHERE STRFTIME('%Y', InvoiceDate) = '2024' GROUP BY STRFTIME('%m', InvoiceDate)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.92,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c28",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "topn"
+      ],
+      "question": "Which 5 artists earned the most revenue (invoice line unit price times quantity)? Return the artist name and revenue, highest first.",
+      "gold_sql": "SELECT ar.Name, SUM(il.UnitPrice * il.Quantity) AS revenue FROM InvoiceLine il JOIN Track t ON t.TrackId = il.TrackId JOIN Album al ON al.AlbumId = t.AlbumId JOIN Artist ar ON ar.ArtistId = al.ArtistId GROUP BY ar.ArtistId, ar.Name ORDER BY revenue DESC LIMIT 5",
+      "pred_sql": "SELECT T1.name, SUM(T1.unitprice * T2.quantity) AS revenue\nFROM artist AS T1\nJOIN album AS T2 ON T1.artistid = T2.artistid\nJOIN invoiceline AS T3 ON T2.albumid = T3.albumid\nGROUP BY T1.artistid\nORDER BY revenue DESC\nLIMIT 5",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: unitprice",
+      "seconds": 3.049,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c29",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "topn"
+      ],
+      "question": "Which 3 customers spent the most in total on invoices? Return the customer id and the total spent, highest first.",
+      "gold_sql": "SELECT CustomerId, SUM(Total) AS spent FROM Invoice GROUP BY CustomerId ORDER BY spent DESC LIMIT 3",
+      "pred_sql": "SELECT T1.CustomerId, SUM(T2.UnitPrice * T2.Quantity) AS TotalSpent FROM Customer AS T1 INNER JOIN Invoice AS T2 ON T1.CustomerId = T2.CustomerId GROUP BY T1.CustomerId ORDER BY TotalSpent DESC LIMIT 3",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: unitprice",
+      "seconds": 2.055,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c30",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "topn"
+      ],
+      "question": "Which genre earned the most revenue (invoice line unit price times quantity)? Return only the genre name.",
+      "gold_sql": "SELECT g.Name FROM InvoiceLine il JOIN Track t ON t.TrackId = il.TrackId JOIN Genre g ON g.GenreId = t.GenreId GROUP BY g.GenreId, g.Name ORDER BY SUM(il.UnitPrice * il.Quantity) DESC LIMIT 1",
+      "pred_sql": "SELECT T1.name FROM genre AS T1 INNER JOIN track AS T2 ON T1.genreid = T2.genreid INNER JOIN invoiceline AS T3 ON T2.trackid = T3.trackid GROUP BY T1.genreid ORDER BY SUM(T3.unitprice * T3.quantity) DESC LIMIT 1",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 2.533,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c31",
+      "difficulty": "hard",
+      "tags": [
+        "subquery",
+        "having"
+      ],
+      "question": "Which customers spent more in total than the average total spent per customer? Return the customer ids.",
+      "gold_sql": "SELECT CustomerId FROM Invoice GROUP BY CustomerId HAVING SUM(Total) > (SELECT AVG(s) FROM (SELECT SUM(Total) AS s FROM Invoice GROUP BY CustomerId))",
+      "pred_sql": "SELECT CustomerId FROM Invoice WHERE Total > (SELECT AVG(Total) FROM Invoice)",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.844,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c32",
+      "difficulty": "hard",
+      "tags": [
+        "subquery",
+        "aggregate"
+      ],
+      "question": "What is the average number of tracks per album, counting only tracks that belong to an album?",
+      "gold_sql": "SELECT AVG(n) FROM (SELECT COUNT(*) AS n FROM Track WHERE AlbumId IS NOT NULL GROUP BY AlbumId)",
+      "pred_sql": "SELECT AVG(T1.quantity) FROM track AS T1 INNER JOIN album AS T2 ON T1.albumid = T2.albumid",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: quantity",
+      "seconds": 1.157,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c33",
+      "difficulty": "hard",
+      "tags": [
+        "subquery",
+        "having"
+      ],
+      "question": "How many albums have more than 15 tracks?",
+      "gold_sql": "SELECT COUNT(*) FROM (SELECT AlbumId FROM Track WHERE AlbumId IS NOT NULL GROUP BY AlbumId HAVING COUNT(*) > 15)",
+      "pred_sql": "SELECT COUNT(*) FROM Album WHERE TrackId IN (SELECT TrackId FROM Track WHERE COUNT(*) > 15)",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Column 'trackid' could not be resolved. Line: 1, Col: 40",
+      "seconds": 0.935,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c34",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "topn"
+      ],
+      "question": "Which playlist name has the largest number of tracks in a single playlist? Return only the name.",
+      "gold_sql": "SELECT p.Name FROM Playlist p JOIN PlaylistTrack pt ON pt.PlaylistId = p.PlaylistId GROUP BY p.PlaylistId, p.Name ORDER BY COUNT(*) DESC LIMIT 1",
+      "pred_sql": "SELECT T2.name FROM playlist AS T1 INNER JOIN playlisttrack AS T2 ON T1.playlistid = T2.playlistid GROUP BY T1.playlistid ORDER BY COUNT(*) DESC LIMIT 1",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: name",
+      "seconds": 1.519,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c35",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby"
+      ],
+      "question": "For each sales support agent, what is the total invoice amount of the customers they support? Return the agent's first name and the total.",
+      "gold_sql": "SELECT e.FirstName, SUM(i.Total) FROM Employee e JOIN Customer c ON c.SupportRepId = e.EmployeeId JOIN Invoice i ON i.CustomerId = c.CustomerId GROUP BY e.EmployeeId, e.FirstName",
+      "pred_sql": "SELECT T1.FirstName, SUM(T2.Total) AS Total FROM Employee AS T1 INNER JOIN Customer AS T2 ON T1.EmployeeId = T2.SupportRepId GROUP BY T1.EmployeeId",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: total",
+      "seconds": 1.598,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c36",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "subquery"
+      ],
+      "question": "How many customers have bought tracks from more than 5 distinct genres?",
+      "gold_sql": "SELECT COUNT(*) FROM (SELECT i.CustomerId FROM Invoice i JOIN InvoiceLine il ON il.InvoiceId = i.InvoiceId JOIN Track t ON t.TrackId = il.TrackId GROUP BY i.CustomerId HAVING COUNT(DISTINCT t.GenreId) > 5)",
+      "pred_sql": "SELECT COUNT(DISTINCT T1.CustomerId) FROM Customer AS T1 INNER JOIN Invoice AS T2 ON T1.CustomerId = T2.CustomerId INNER JOIN InvoiceLine AS T3 ON T2.InvoiceId = T3.InvoiceId INNER JOIN Track AS T4 ON T3.TrackId = T4.TrackId INNER JOIN Genre AS T5 ON T4.GenreId = T5.GenreId GROUP BY T1.CustomerId HAVING COUNT(DISTINCT T5.GenreId) > 5",
+      "correct": false,
+      "outcome": "wrong_result",
+      "attempts": 2,
+      "error": null,
+      "seconds": 3.764,
+      "flagged": true,
+      "confidence": null,
+      "warnings": [
+        "The question asks for a single number but the query returned 53 row(s) and 1 column(s). Aggregate over the whole result (for example wrap a grouped subquery in SELECT COUNT(*) FROM (...)) so exactly one value is returned."
+      ],
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c37",
+      "difficulty": "hard",
+      "tags": [
+        "subquery"
+      ],
+      "question": "How many tracks have never been sold?",
+      "gold_sql": "SELECT COUNT(*) FROM Track WHERE TrackId NOT IN (SELECT TrackId FROM InvoiceLine)",
+      "pred_sql": "SELECT COUNT(*) FROM Track WHERE NOT TrackId IN (SELECT TrackId FROM invoiceline)",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.816,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c38",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "subquery"
+      ],
+      "question": "How many artists have tracks in more than one genre?",
+      "gold_sql": "SELECT COUNT(*) FROM (SELECT al.ArtistId FROM Track t JOIN Album al ON al.AlbumId = t.AlbumId GROUP BY al.ArtistId HAVING COUNT(DISTINCT t.GenreId) > 1)",
+      "pred_sql": "SELECT COUNT(DISTINCT T1.ArtistId) FROM Artist AS T1 INNER JOIN Track AS T2 ON T1.ArtistId = T2.ArtistId INNER JOIN Genre AS T3 ON T2.GenreId = T3.GenreId GROUP BY T1.ArtistId HAVING COUNT(DISTINCT T3.GenreId) > 1",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: artistid",
+      "seconds": 2.983,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c39",
+      "difficulty": "hard",
+      "tags": [
+        "aggregate"
+      ],
+      "question": "What fraction (between 0 and 1) of the total invoice amount was billed to the USA?",
+      "gold_sql": "SELECT 1.0 * SUM(CASE WHEN BillingCountry = 'USA' THEN Total ELSE 0 END) / SUM(Total) FROM Invoice",
+      "pred_sql": "SELECT SUM(T1.total) / SUM(T2.total) FROM invoice AS T1 INNER JOIN customer AS T2 ON T1.customerid = T2.customerid WHERE T2.country = 'USA'",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: total",
+      "seconds": 1.66,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c40",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "count"
+      ],
+      "question": "How many distinct customers have bought a track by the artist AC/DC?",
+      "gold_sql": "SELECT COUNT(DISTINCT i.CustomerId) FROM Invoice i JOIN InvoiceLine il ON il.InvoiceId = i.InvoiceId JOIN Track t ON t.TrackId = il.TrackId JOIN Album al ON al.AlbumId = t.AlbumId JOIN Artist ar ON ar.ArtistId = al.ArtistId WHERE ar.Name = 'AC/DC'",
+      "pred_sql": "SELECT COUNT(DISTINCT T1.CustomerId) FROM Track AS T1 INNER JOIN Album AS T2 ON T1.AlbumId = T2.AlbumId INNER JOIN Artist AS T3 ON T2.ArtistId = T3.ArtistId WHERE T3.Name = 'AC/DC'",
+      "correct": false,
+      "outcome": "rejected",
+      "attempts": 1,
+      "error": "Unknown or restricted column: Unknown column: customerid",
+      "seconds": 2.156,
+      "correct_strict": false,
+      "correct_original": false,
+      "variants_checked": 0,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c41",
+      "difficulty": "hard",
+      "tags": [
+        "join",
+        "groupby",
+        "having"
+      ],
+      "question": "Average track length in minutes for each genre that has more than 100 tracks. Return the genre name and the average.",
+      "gold_sql": "SELECT g.Name, AVG(t.Milliseconds) / 60000.0 FROM Track t JOIN Genre g ON g.GenreId = t.GenreId GROUP BY g.GenreId, g.Name HAVING COUNT(*) > 100",
+      "pred_sql": "SELECT T1.name, AVG(T2.milliseconds) / 60000 AS average_length FROM genre AS T1 INNER JOIN track AS T2 ON T1.genreid = T2.genreid GROUP BY T1.genreid HAVING COUNT(*) > 100",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 2.007,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c42",
+      "difficulty": "medium",
+      "tags": [
+        "followup",
+        "count"
+      ],
+      "question": "And from Germany?",
+      "gold_sql": "SELECT COUNT(*) FROM Customer WHERE Country = 'Germany'",
+      "pred_sql": "SELECT COUNT(*) FROM Customer WHERE Country = 'Germany'",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 0.457,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c43",
+      "difficulty": "medium",
+      "tags": [
+        "followup",
+        "having"
+      ],
+      "question": "Only the genres with more than 100 tracks.",
+      "gold_sql": "SELECT g.Name, COUNT(*) FROM Track t JOIN Genre g ON g.GenreId = t.GenreId GROUP BY g.GenreId, g.Name HAVING COUNT(*) > 100",
+      "pred_sql": "SELECT g.Name, COUNT(*) FROM Track AS t JOIN Genre AS g ON g.GenreId = t.GenreId GROUP BY g.GenreId, g.Name HAVING COUNT(*) > 100",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.506,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    },
+    {
+      "id": "c44",
+      "difficulty": "hard",
+      "tags": [
+        "followup",
+        "date",
+        "groupby"
+      ],
+      "question": "Same, but only for invoices from 2024.",
+      "gold_sql": "SELECT BillingCountry, SUM(Total) FROM Invoice WHERE strftime('%Y', InvoiceDate) = '2024' GROUP BY BillingCountry",
+      "pred_sql": "SELECT BillingCountry, SUM(Total) FROM Invoice WHERE InvoiceDate >= '2024-01-01' AND InvoiceDate < '2025-01-01' GROUP BY BillingCountry",
+      "correct": true,
+      "outcome": "correct",
+      "attempts": 1,
+      "error": null,
+      "seconds": 1.823,
+      "flagged": false,
+      "confidence": null,
+      "warnings": [],
+      "correct_strict": true,
+      "correct_original": true,
+      "variants_checked": 3,
+      "variants_skipped": 0
+    }
+  ],
+  "variants": {
+    "count": 3,
+    "fraction": 0.3,
+    "seed": 1
+  },
+  "rescored_from": "20261205-233928_chinook_qwen2.5-coder-1.5b_v2_r0_s1.json"
+}

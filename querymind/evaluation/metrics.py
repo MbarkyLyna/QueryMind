@@ -32,6 +32,10 @@ def summarize(records: list[dict]) -> dict:
             for k, v in sorted(buckets.items())
         }
 
+    # Records scored before the strict and multi-database checks existed lack these fields.
+    scored_both_ways = n > 0 and all(
+        "correct_strict" in r and "correct_original" in r for r in records
+    )
     flagged = [r for r in records if r.get("flagged")]
     unflagged = [r for r in records if not r.get("flagged")]
     wrong = [r for r in records if not r["correct"]]
@@ -48,6 +52,13 @@ def summarize(records: list[dict]) -> dict:
         "correct": correct,
         "accuracy": correct / n if n else 0.0,
         "ci95": [lo, hi],
+        # Same questions, scored with columns required in gold order / on the real database only.
+        "accuracy_strict": sum(r["correct_strict"] for r in records) / n
+        if scored_both_ways
+        else None,
+        "accuracy_original": sum(r["correct_original"] for r in records) / n
+        if scored_both_ways
+        else None,
         "accuracy_no_repair": sum(r["correct"] and r["attempts"] == 1 for r in records) / n
         if n
         else 0.0,
